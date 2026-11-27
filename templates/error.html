@@ -1,0 +1,10 @@
+{% extends 'base.html' %}
+{% block contenido %}
+<main class="acceso">
+    <div class="panel panel-oro" style="text-align:center">
+        <h1>¡UPS!</h1>
+        <p class="lead">{{ mensaje }}</p>
+        <a class="btn btn-oro" href="{{ url_for('sala') }}">Ir a la sala en vivo</a>
+    </div>
+</main>
+{% endblock %}

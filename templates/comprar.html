@@ -1,0 +1,124 @@
+{% extends 'base.html' %}
+{% block titulo %}Comprar cartones · {{ nombre_sitio }}{% endblock %}
+{% from '_iconos.html' import icono %}
+{% block contenido %}
+<main class="contenedor compra">
+    <!-- Cabecera: meta + precio + promos -->
+    <section class="compra-hero panel panel-oro">
+        <div class="hero-txt">
+            <div class="etiqueta-chica">PRÓXIMO CANTO <span id="proximo-canto"></span></div>
+            <h1 class="mont">ELIGE TUS CARTONES</h1>
+            <p class="lead-compra">Cada cartón trae <b id="cartas-por">4</b> cartas para jugar los 4 premios del canto.</p>
+            <div class="precio-base">
+                <span class="precio-num mont" id="precio">—</span>
+                <span class="precio-lbl">por cartón</span>
+            </div>
+            <div class="promos" id="promos"></div>
+        </div>
+        <div class="meta" id="meta" hidden>
+            <div class="meta-num mont"><span id="meta-vendidos">0</span><small> / <span id="meta-objetivo">0</span></small></div>
+            <div class="meta-lbl">cartones vendidos</div>
+            <div class="meta-tubo"><div id="meta-barra"></div></div>
+            <div class="meta-falta" id="meta-falta"></div>
+        </div>
+    </section>
+
+    <!-- Encuesta activa (si hay) -->
+    <section class="panel encuesta" id="encuesta" hidden></section>
+
+    <!-- Categorías -->
+    <nav class="cats" id="cats"></nav>
+    <section class="panel bronce-gen" id="bronce-gen" hidden>
+        <div>
+            <div class="etiqueta-chica">CARTÓN BRONCE · AL AZAR</div>
+            <h3 class="mont">Un cartón nuevo, generado solo para ti</h3>
+            <p class="sub" style="margin:4px 0 0">Cada vez que lo pides se crea uno distinto. Si no lo pagas, desaparece.</p>
+        </div>
+        <button class="btn btn-bronce" id="btn-bronce" type="button">Generar cartón</button>
+    </section>
+    <section class="panel platino-ed cat-platino" id="platino-ed" hidden>
+        <div class="pl-cab">
+            <div>
+                <div class="etiqueta-chica">CARTÓN PLATINO · ARMA EL TUYO</div>
+                <h3 class="mont">Elige tú los números de cada carta</h3>
+                <p class="sub" style="margin:4px 0 0">Toca una casilla y escoge su número. Vale solo para el próximo canto y no puede ser igual a otro cartón. Si quieres, guarda el diseño para volver a usarlo.</p>
+            </div>
+            <div class="pl-dis">
+                <select id="pl-disenos"><option value="">Mis diseños guardados</option></select>
+                <button class="btn" style="padding:8px 12px" id="pl-borrar-dis" type="button" hidden>Borrar</button>
+            </div>
+        </div>
+        <div class="pl-cartas" id="pl-cartas"></div>
+        <div class="pl-acciones">
+            <button class="btn" id="pl-azar" type="button">Completar al azar</button>
+            <button class="btn" id="pl-limpiar" type="button">Limpiar</button>
+            <label class="toggle"><input type="checkbox" id="pl-guardar" checked> Guardar este diseño</label>
+            <span class="pl-estado" id="pl-estado"></span>
+            <button class="btn btn-platino" id="pl-apartar" type="button">Apartar mi cartón</button>
+        </div>
+    </section>
+
+    <section class="panel">
+        <div class="cartones-head">
+            <h2><span id="titulo-grid">CARTONES DISPONIBLES</span> <span id="cnt-disp" class="sub-inline"></span></h2>
+            <div class="toggles">
+                <label class="toggle"><input type="checkbox" id="ver-apartados" checked> Ver apartados</label>
+                <input id="buscar" class="buscar" inputmode="numeric" placeholder="Buscar por número…">
+            </div>
+        </div>
+        <div class="leyenda-venta" id="leyenda-venta"><span class="lv libre">Libre</span><span class="lv gris">Apartado (se puede liberar)</span><span class="lv amar">Pago en revisión</span><span class="lv mio">Tuyo</span></div>
+        <div class="grid-venta" id="grid"></div>
+        <div style="text-align:center; margin-top:16px"><button class="btn" id="ver-mas" type="button" hidden>Ver más cartones</button></div>
+        <div class="vacio" id="sin-disp" hidden>No quedan cartones disponibles por ahora.</div>
+    </section>
+</main>
+
+<!-- Barra de selección -->
+<div class="seleccion" id="seleccion" hidden>
+    <div class="sel-info">
+        <div><b id="sel-cant">0</b> cartón(es) apartado(s) · <span id="sel-promos"></span></div>
+        <div class="sel-vence">{{ icono('reloj', 'ico-in') }} Se liberan en <b id="sel-vence">--:--</b></div>
+    </div>
+    <div class="sel-total mont" id="sel-total">0 Bs</div>
+    <button class="btn btn-oro" id="btn-pagar" type="button">PAGAR</button>
+</div>
+
+<!-- Pago -->
+<div class="overlay" id="modal-pago">
+    <div class="aviso pago">
+        <h2>PAGO MÓVIL</h2>
+        <p class="sub">Paga exactamente el monto y reporta la referencia. Tus cartones quedan apartados mientras confirmamos.</p>
+        <div class="monto mont" id="pago-monto"></div>
+        <div class="datos-pm" id="datos-pm"></div>
+        <form id="form-pago">
+            <div class="campo"><label>BANCO DESDE EL QUE PAGASTE</label><input name="banco" required maxlength="60" placeholder="Ej: Banesco"></div>
+            <div class="campo"><label>NÚMERO DE REFERENCIA</label><input name="referencia" required inputmode="numeric" placeholder="Últimos 4 a 12 dígitos"></div>
+            <div class="campo"><label>TELÉFONO DESDE EL QUE PAGASTE (opcional)</label><input name="telefono_pago" inputmode="tel" placeholder="0414-1234567"></div>
+            <div class="msg-admin" id="pago-msg"></div>
+            <div class="fila-btns" style="justify-content:center">
+                <button class="btn" type="button" id="pago-cancelar">Volver</button>
+                <button class="btn btn-oro" type="submit">REPORTAR PAGO</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Selector de número (Platino) -->
+<div class="overlay" id="pl-picker">
+    <div class="aviso pl-picker cat-platino">
+        <h3 class="mont" id="pl-picker-tit"></h3>
+        <div class="pl-nums" id="pl-picker-nums"></div>
+        <div class="fila-btns" style="justify-content:center">
+            <button class="btn" type="button" id="pl-quitar">Quitar número</button>
+            <button class="btn btn-platino" type="button" id="pl-cerrar">Listo</button>
+        </div>
+    </div>
+</div>
+
+<div id="toasts"></div>
+{% endblock %}
+{% block scripts %}
+<script>window.LOGUEADO = {{ 'true' if usuario else 'false' }};</script>
+<script src="{{ url_for('static', filename='js/comun.js') }}?v=23"></script>
+<script src="{{ url_for('static', filename='js/comprar.js') }}?v=23"></script>
+{% endblock %}

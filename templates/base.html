@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#000000">
+    <title>{% block titulo %}{{ nombre_sitio }}{% endblock %}</title>
+    <link rel="icon" href="{{ url_for('static', filename='img/logo-bingo.png') }}">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@700;900&family=Inter:wght@400;700;900&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}?v=25">
+    <meta name="csrf" content="{{ csrf }}">
+</head>
+{% from '_iconos.html' import icono %}
+<body>
+    <header class="topbar">
+        <a class="marca" href="{{ url_for('sala') }}">
+            <img src="{{ url_for('static', filename='img/logo-bingo.png') }}" alt="{{ nombre_sitio }}">
+            <span>BINGO <b>75</b></span>
+        </a>
+        {% set ruta = request.endpoint %}
+        {% if ruta not in ('admin', 'login', 'registro') %}
+        <!-- Las 4 secciones del cliente: arriba en computadora, barra de bolitas abajo en el teléfono -->
+        <nav class="secciones" aria-label="Secciones">
+            <a href="{{ url_for('comprar') }}" class="{{ 'activo' if ruta == 'comprar' }}"><span class="bola-nav">{{ icono('comprar') }}</span><span>Comprar</span></a>
+            <a href="{{ url_for('mis_cartones') }}" class="{{ 'activo' if ruta == 'mis_cartones' }}"><span class="bola-nav">{{ icono('cartones') }}</span><span>Mis cartones</span></a>
+            <a href="{{ url_for('sala') }}" class="{{ 'activo' if ruta == 'sala' }}" id="nav-vivo"><span class="bola-nav vivo">{{ icono('vivo') }}</span><span>En vivo</span></a>
+            <a href="{{ url_for('perfil') }}" class="{{ 'activo' if ruta == 'perfil' }}"><span class="bola-nav">{{ icono('perfil') }}</span><span>Perfil</span></a>
+        </nav>
+        {% endif %}
+        <nav class="nav">
+            {% if whatsapp_url %}<a href="{{ whatsapp_url }}" target="_blank" rel="noopener" class="btn-wa">WhatsApp</a>{% endif %}
+            {% if usuario %}
+                <span class="saludo">@{{ usuario['usuario'] }}</span>
+                {% if es_admin %}<a href="{{ url_for('admin') if ruta != 'admin' else url_for('sala') }}" class="admin-link">{{ 'Panel admin' if ruta != 'admin' else '← Ver como cliente' }}</a>{% endif %}
+                <form method="post" action="{{ url_for('logout') }}">
+                    <input type="hidden" name="csrf" value="{{ csrf }}">
+                    <button type="submit">Salir</button>
+                </form>
+            {% else %}
+                <a href="{{ url_for('login') }}" class="{{ 'activo' if ruta == 'login' }}">Entrar</a>
+                <a href="{{ url_for('registro') }}" class="{{ 'activo' if ruta == 'registro' }}">Registrarse</a>
+            {% endif %}
+        </nav>
+    </header>
+
+    {% with mensajes = get_flashed_messages(with_categories=true) %}
+    {% if mensajes %}
+    <div class="alertas">
+        {% for cat, m in mensajes %}<div class="alerta {{ cat }}">{{ m }}</div>{% endfor %}
+    </div>
+    {% endif %}
+    {% endwith %}
+
+    {% block contenido %}{% endblock %}
+    {% block scripts %}{% endblock %}
+</body>
+</html>

@@ -1,0 +1,37 @@
+{% extends 'base.html' %}
+{% block titulo %}Registro · {{ nombre_sitio }}{% endblock %}
+{% block contenido %}
+<main class="acceso">
+    <div class="panel panel-oro">
+        <img class="logo-acceso" src="{{ url_for('static', filename='img/logo-bingo.png') }}" alt="">
+        <h1>CREAR CUENTA</h1>
+        <p class="lead">Únete y sigue el bingo en vivo con tus cartones.</p>
+        <form method="post">
+            <input type="hidden" name="csrf" value="{{ csrf }}">
+            <div class="campo">
+                <label for="nombre">NOMBRE Y APELLIDO</label>
+                <input id="nombre" name="nombre" value="{{ datos.nombre }}" autocomplete="name" maxlength="60" required>
+            </div>
+            <div class="campo">
+                <label for="telefono">TELÉFONO (WHATSAPP)</label>
+                <input id="telefono" name="telefono" value="{{ datos.telefono }}" inputmode="tel" autocomplete="tel" placeholder="0414-1234567" required>
+            </div>
+            <div class="campo">
+                <label for="usuario">USUARIO (ALIAS)</label>
+                <input id="usuario" name="usuario" value="{{ datos.usuario }}" autocapitalize="none" autocomplete="username" maxlength="20" required>
+                <small>Así te verán los demás si ganas. Letras, números, punto o guion bajo.</small>
+            </div>
+            <div class="campo">
+                <label for="password">CONTRASEÑA</label>
+                <input id="password" name="password" type="password" autocomplete="new-password" minlength="6" required>
+            </div>
+            <div class="campo">
+                <label for="password2">REPITE LA CONTRASEÑA</label>
+                <input id="password2" name="password2" type="password" autocomplete="new-password" minlength="6" required>
+            </div>
+            <button class="btn btn-oro btn-full" type="submit">REGISTRARME</button>
+        </form>
+        <div class="pie">¿Ya tienes cuenta? <a href="{{ url_for('login') }}">Inicia sesión</a></div>
+    </div>
+</main>
+{% endblock %}

@@ -1,0 +1,6 @@
+.env
+*.db
+demo_credenciales.txt
+__pycache__/
+.git/
+PLAN_CAMBIOS.md

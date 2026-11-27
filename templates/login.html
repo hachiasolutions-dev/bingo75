@@ -1,0 +1,24 @@
+{% extends 'base.html' %}
+{% block titulo %}Entrar · {{ nombre_sitio }}{% endblock %}
+{% block contenido %}
+<main class="acceso">
+    <div class="panel panel-oro">
+        <img class="logo-acceso" src="{{ url_for('static', filename='img/logo-bingo.png') }}" alt="">
+        <h1>INICIAR SESIÓN</h1>
+        <p class="lead">Entra para ver tus cartones y jugar en vivo.</p>
+        <form method="post">
+            <input type="hidden" name="csrf" value="{{ csrf }}">
+            <div class="campo">
+                <label for="usuario">USUARIO</label>
+                <input id="usuario" name="usuario" value="{{ alias }}" autocomplete="username" autocapitalize="none" required autofocus>
+            </div>
+            <div class="campo">
+                <label for="password">CONTRASEÑA</label>
+                <input id="password" name="password" type="password" autocomplete="current-password" required>
+            </div>
+            <button class="btn btn-oro btn-full" type="submit">ENTRAR</button>
+        </form>
+        <div class="pie">¿No tienes cuenta? <a href="{{ url_for('registro') }}">Regístrate aquí</a></div>
+    </div>
+</main>
+{% endblock %}

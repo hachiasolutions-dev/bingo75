@@ -1,0 +1,67 @@
+{% extends 'base.html' %}
+{% block titulo %}Mis cartones · {{ nombre_sitio }}{% endblock %}
+{% block contenido %}
+<main class="contenedor">
+    <section class="panel panel-oro mis-head">
+        <div>
+            <div class="etiqueta-chica">TU TAQUILLA</div>
+            <h1 class="mont">MIS CARTONES</h1>
+            <div class="resumen-estados" id="resumen"></div>
+        </div>
+        <div class="fila-btns">
+            <a class="btn" href="{{ url_for('comprar') }}">Comprar más</a>
+            <a class="btn btn-oro" href="{{ url_for('sala') }}">Ir al canto en vivo</a>
+        </div>
+    </section>
+
+    <div id="rechazados"></div>
+    <div id="lista" class="lista-mis"></div>
+    <div class="panel vacio" id="vacio" hidden>
+        Todavía no tienes cartones.<br><br>
+        <a class="btn btn-oro" href="{{ url_for('comprar') }}">Elegir mis cartones</a>
+    </div>
+</main>
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/comun.js') }}?v=22"></script>
+<script>
+(() => {
+    const $ = id => document.getElementById(id);
+    const ESTADOS = {
+        confirmado: ['Confirmado', 'ok', 'Juega en el próximo canto'],
+        reportado: ['Pago por confirmar', 'pend', 'Estamos verificando tu pago'],
+        reservado: ['Apartado', 'res', 'Págalo antes de que se libere'],
+    };
+    async function cargar() {
+        const j = await (await fetch('/api/mis-cartones')).json();
+        const cont = { confirmado: 0, reportado: 0, reservado: 0 };
+        j.cartones.forEach(c => cont[c.estado] = (cont[c.estado] || 0) + 1);
+        $('resumen').innerHTML = Object.entries(ESTADOS).map(([k, [t, cls]]) =>
+            `<span class="est ${cls}"><b>${cont[k] || 0}</b> ${t.toLowerCase()}</span>`).join('');
+        $('vacio').hidden = j.cartones.length > 0;
+        $('rechazados').innerHTML = j.rechazados.map(r =>
+            `<div class="alerta error">${ico('no')} Pago rechazado (ref. ${escHTML(r.referencia)}) de los cartones ${r.seriales.map(s => '#' + escHTML(s)).join(', ')}: ${escHTML(r.motivo || '')}. Los cartones volvieron a la venta.</div>`).join('');
+        $('lista').innerHTML = j.cartones.map(c => {
+            const [t, cls, sub] = ESTADOS[c.estado] || [c.estado, '', ''];
+            const extra = c.estado === 'reservado' && c.vence_en != null ? ` · se libera en ${mmss(c.vence_en)}` : (c.referencia ? ` · ref. ${escHTML(c.referencia)}` : '');
+            return `<section class="panel mi-carton est-${cls} cat-${c.categoria || 'plata'}">
+                <div class="mi-top"><div><span class="mont mi-num">CARTÓN #${escHTML(c.serial)}</span> <span class="cat-chip cat-${c.categoria || 'plata'}">${({bronce:'Bronce',plata:'Plata',oro:'Oro',platino:'Platino · un canto'})[c.categoria || 'plata']}</span><div class="sub" style="margin:2px 0 0">${sub}${extra}</div></div>
+                <span class="est ${cls}">${t}</span></div>
+                ${miniCartasHTML(c.cartas)}
+                ${c.estado === 'reservado' ? '<a class="btn btn-oro btn-full" href="/comprar" style="margin-top:12px">Pagar ahora</a>' : ''}
+            </section>`;
+        }).join('');
+    }
+    cargar();
+    // En vivo: cuando el admin confirma o rechaza un pago, se actualiza al instante
+    let vv = null;
+    new EventSource('/stream').onmessage = ev => {
+        const s = JSON.parse(ev.data);
+        document.body.classList.toggle('en-vivo', s.estado === 'jugando');
+        if (vv !== null && s.venta_version !== vv) cargar();
+        vv = s.venta_version;
+    };
+    setInterval(cargar, 30000);
+})();
+</script>
+{% endblock %}

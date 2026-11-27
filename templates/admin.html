@@ -1,0 +1,271 @@
+{% extends 'base.html' %}
+{% block titulo %}Admin · {{ nombre_sitio }}{% endblock %}
+{% from '_iconos.html' import icono %}
+{% block contenido %}
+<main class="contenedor" style="max-width:1300px">
+    <nav class="tabs-admin" id="tabs">
+        <button data-tab="canto" class="on" type="button">{{ icono('canto') }} Canto</button>
+        <button data-tab="premios" type="button">{{ icono('trofeo') }} Premios</button>
+        <button data-tab="ventas" type="button">{{ icono('ventas') }} Ventas</button>
+        <button data-tab="pagos" type="button">{{ icono('pagos') }} Pagos <span class="badge" id="badge-pagos" hidden>0</span></button>
+        <button data-tab="buscar" type="button">{{ icono('buscar') }} Buscar</button>
+        <button data-tab="imagenes" type="button">{{ icono('imagen') }} Imágenes</button>
+    </nav>
+
+    <!-- ===================== CANTO ===================== -->
+    <div class="tab" id="tab-canto">
+    <div class="admin-grid">
+        <section class="panel panel-oro">
+            <h2>CONTROL DEL CANTO</h2>
+            <div class="kpis">
+                <div class="kpi"><b id="k-estado">—</b><span>ESTADO</span></div>
+                <div class="kpi"><b id="k-bolas">0</b><span>BOLAS</span></div>
+                <div class="kpi"><b id="k-ult">--</b><span>ÚLTIMA</span></div>
+            </div>
+            <div class="dato"><span>Premios</span><span id="k-premio">—</span></div>
+            <div class="dato"><span>Figura</span><span id="k-figura">—</span></div>
+            <div class="campo" style="margin-top:14px">
+                <label>SEGUNDOS ENTRE BOLAS</label>
+                <div style="display:flex; gap:8px">
+                    <input type="number" id="intervalo" min="3" max="60" value="8">
+                    <button class="btn" id="btn-intervalo" type="button">Aplicar</button>
+                </div>
+            </div>
+            <div class="fila-btns">
+                <button class="btn btn-oro" data-accion="iniciar" type="button">▶ Iniciar</button>
+                <button class="btn" data-accion="pausar" type="button">❚❚ Pausar</button>
+                <button class="btn" data-accion="reanudar" type="button">▶ Reanudar</button>
+                <button class="btn btn-rojo" data-accion="terminar" type="button">■ Terminar</button>
+            </div>
+            <div class="msg-admin" id="msg-canto"></div>
+            <h3 style="margin-top:18px">GANADORES</h3>
+            <div id="ganadores" class="lista-premios"></div>
+        </section>
+
+        <section class="panel">
+            <h2>NUEVO CANTO</h2>
+            <p class="sub">Configura los bingos de este canto. Todos se juegan a la vez desde la primera bola.</p>
+
+            <div class="bloque-premio">
+                <div class="bp-cab"><b>Bingo Figura</b><span class="chips-cnt" id="cnt-figura"></span></div>
+                <div id="sel-figura"></div>
+            </div>
+
+            <div class="bloque-premio">
+                <div class="bp-cab"><b>Bingo 12</b><span class="chips-cnt" id="cnt-doce"></span></div>
+                <div class="seg" id="doce-modo">
+                    <button type="button" data-modo="libre" class="on">Libre: cualquier 12</button>
+                    <button type="button" data-modo="forma">Forma de 12</button>
+                </div>
+                <div id="sel-doce" hidden></div>
+            </div>
+
+            <div class="bloque-premio">
+                <div class="bp-cab"><label class="toggle"><input type="checkbox" id="on-figura2"> <b>Bingo Figura 2</b> (opcional)</label><span class="chips-cnt" id="cnt-figura2"></span></div>
+                <div id="sel-figura2" hidden></div>
+            </div>
+
+            <div class="bloque-premio">
+                <div class="bp-cab"><label class="toggle"><input type="checkbox" id="on-acum"> <b>Acumulado</b> (desactivado)</label><span class="chips-cnt" id="cnt-acum"></span></div>
+                <div id="acum-cuerpo" hidden>
+                    <div class="campo"><label>VÁLIDO HASTA LA BOLA</label><input type="number" id="acum-limite" min="10" max="75" value="30"></div>
+                    <div id="sel-acum"></div>
+                </div>
+            </div>
+
+            <button class="btn btn-oro btn-full" id="btn-nueva" type="button">Crear canto</button>
+            <div class="msg-admin" id="msg-nueva"></div>
+        </section>
+    </div>
+    </div>
+
+    <!-- ===================== PREMIOS (calculadora) ===================== -->
+    <div class="tab" id="tab-premios" hidden>
+    <div class="admin-grid premios-grid">
+        <section class="panel panel-oro">
+            <h2>REPARTO DE PREMIOS</h2>
+            <p class="sub">Mueve las barras: los montos se recalculan al instante y se redondean.</p>
+            <div class="calc-base">
+                <div class="campo"><label>CARTONES A VENDER</label><input type="number" id="r-base" min="1"></div>
+                <div class="campo"><label>PRECIO</label><input id="r-precio" disabled></div>
+                <div class="campo"><label>REDONDEAR A</label><select id="r-redondeo"><option value="100">100 Bs</option><option value="500">500 Bs</option><option value="1000">1.000 Bs</option><option value="5000">5.000 Bs</option><option value="10000">10.000 Bs</option></select></div>
+            </div>
+            <div class="recaudado">Recaudado: <b id="r-recaudado">—</b></div>
+            <div class="barra-reparto" id="r-barra"></div>
+            <div id="r-filas" class="r-filas"></div>
+            <div class="ganancia" id="r-ganancia"></div>
+            <button class="btn btn-oro btn-full" id="r-guardar" type="button">Guardar reparto</button>
+            <div class="msg-admin" id="msg-reparto"></div>
+        </section>
+        <section class="panel">
+            <h2>POZO ACUMULADO</h2>
+            <p class="sub">Cada canto aporta su porcentaje de "Acumulado". Si alguien lo gana, se paga y vuelve a cero.</p>
+            <div class="pozo mont" id="r-pozo-ver">0 Bs</div>
+            <div class="sub" id="r-pozo-aporte"></div>
+            <div class="campo" style="margin-top:12px"><label>AJUSTAR POZO A MANO (Bs)</label><input type="number" id="r-pozo" min="0"></div>
+            <button class="btn btn-full" id="r-pozo-guardar" type="button">Guardar pozo</button>
+            <div class="msg-admin" id="msg-pozo"></div>
+            <p class="sub" style="margin-top:16px">Rangos sugeridos: Cartón Lleno 40–60 % · Bingo Figura 20–30 % · Bingo Rápido 10–15 %.</p>
+        </section>
+    </div>
+    </div>
+
+    <!-- ===================== VENTAS ===================== -->
+    <div class="tab" id="tab-ventas" hidden>
+    <div class="admin-grid">
+        <section class="panel panel-oro">
+            <h2>CARTÓN Y PRECIO</h2>
+            <div class="kpis" id="kpis-venta"></div>
+            <div class="campo"><label>CARTAS POR CARTÓN</label><input type="number" id="c-cartas" min="1" max="12"><small>Aplica a los cartones que generes desde ahora.</small></div>
+            <div class="campo"><label>PRECIO POR CARTÓN (Bs)</label><input type="number" id="c-precio" min="0" step="0.01"></div>
+            <div class="campo"><label>MINUTOS DE RESERVA MIENTRAS PAGAN</label><input type="number" id="c-reserva" min="2" max="120"></div>
+            <div class="campo"><label>MÁXIMO DE CARTONES APARTADOS POR CLIENTE</label><input type="number" id="c-maxres" min="1" max="200"></div>
+            <div class="campo"><label>PRÓXIMO CANTO (texto visible)</label><input id="c-proximo" maxlength="80" placeholder="Ej: Sábado 8:00 pm"></div>
+            <h3 style="margin-top:6px">META VISIBLE PARA LOS CLIENTES</h3>
+            <label class="toggle" style="margin-bottom:10px"><input type="checkbox" id="c-meta-on"> Mostrar meta en "Comprar"</label>
+            <div class="campo"><label>OBJETIVO (cartones)</label><input type="number" id="c-meta-obj" min="0"></div>
+            <button class="btn btn-oro btn-full" id="guardar-basico" type="button">Guardar</button>
+            <div class="msg-admin" id="msg-basico"></div>
+        </section>
+
+        <section class="panel">
+            <h2>PROMOCIONES</h2>
+            <p class="sub">Se muestran como etiquetas en "Comprar" y el precio se calcula solo con la combinación más barata.</p>
+            <div id="promos-edit" class="lista-edit"></div>
+            <div class="fila-btns" style="margin-top:10px">
+                <button class="btn" id="add-paquete" type="button">+ Paquete (N por X Bs)</button>
+                <button class="btn" id="add-nxm" type="button">+ Lleva N, paga M</button>
+            </div>
+            <button class="btn btn-oro btn-full" id="guardar-promos" type="button" style="margin-top:12px">Guardar promociones</button>
+            <div class="msg-admin" id="msg-promos"></div>
+        </section>
+
+        <section class="panel">
+            <h2>PAGO MÓVIL</h2>
+            <p class="sub">El que esté marcado como activo es el que ven los clientes.</p>
+            <div id="pm-edit" class="lista-edit"></div>
+            <button class="btn" id="add-pm" type="button" style="margin-top:10px">+ Agregar cuenta</button>
+            <button class="btn btn-oro btn-full" id="guardar-pm" type="button" style="margin-top:12px">Guardar pago móvil</button>
+            <div class="msg-admin" id="msg-pm"></div>
+        </section>
+
+        <section class="panel">
+            <h2>CATEGORÍAS DE CARTÓN</h2>
+            <p class="sub">Todas valen lo mismo (el precio por cartón) y entran en las promociones. Cambia el tipo de cartón, no el precio.</p>
+            <div class="cat-admin cat-plata"><label class="sw"><input type="checkbox" id="cat-plata-on"><span></span></label><b>Plata</b><span class="sub" style="margin:0">Clásico · juego fijo 0001…</span></div>
+            <div class="cat-admin cat-oro"><label class="sw"><input type="checkbox" id="cat-oro-on"><span></span></label><b>Oro</b><span class="sub" style="margin:0">Edición dorada · juego fijo OR-001…</span></div>
+            <div class="cat-admin cat-bronce"><label class="sw"><input type="checkbox" id="cat-bronce-on"><span></span></label><b>Bronce</b><span class="sub" style="margin:0">Al azar · se genera al pedirlo</span></div>
+            <div class="cat-admin cat-platino"><label class="sw"><input type="checkbox" id="cat-platino-on"><span></span></label><b>Platino</b><span class="sub" style="margin:0">El cliente lo arma · vale un canto</span></div>
+            <button class="btn btn-oro btn-full" id="guardar-cats" type="button">Guardar categorías</button>
+            <div class="msg-admin" id="msg-cats"></div>
+        </section>
+
+        <section class="panel">
+            <h2>ENCUESTA</h2>
+            <p class="sub">Aparece arriba en "Comprar". Cada cliente vota una vez; ves los resultados en vivo.</p>
+            <div id="enc-actual"></div>
+            <div class="campo"><label>PREGUNTA</label><input id="enc-preg" maxlength="140" value="¿Qué cartones quieres para el próximo canto?"></div>
+            <div class="campo"><label>OPCIONES</label>
+                <label class="toggle"><input type="checkbox" class="enc-cat" value="bronce" checked> Bronce · Al azar</label>
+                <label class="toggle"><input type="checkbox" class="enc-cat" value="plata" checked> Plata · Clásico</label>
+                <label class="toggle"><input type="checkbox" class="enc-cat" value="oro" checked> Oro · Edición dorada</label>
+                <label class="toggle"><input type="checkbox" class="enc-cat" value="platino" checked> Platino · Arma el tuyo</label>
+                <input id="enc-extra" maxlength="60" placeholder="Otra opción (opcional)">
+            </div>
+            <div class="fila-btns">
+                <button class="btn btn-oro" id="enc-publicar" type="button">Publicar encuesta</button>
+                <button class="btn btn-rojo" id="enc-cerrar" type="button">Cerrar encuesta</button>
+            </div>
+            <div class="msg-admin" id="msg-enc"></div>
+        </section>
+
+        <section class="panel">
+            <h2>GENERAR CARTONES</h2>
+            <p class="sub">Se crean con las cartas por cartón configuradas, sin cartas repetidas.</p>
+            <div style="display:flex; gap:8px">
+                <select id="gen-cat" style="max-width:120px"><option value="plata">Plata</option><option value="oro">Oro</option></select>
+                <input type="number" id="gen-cantidad" min="1" max="2000" value="50">
+                <button class="btn btn-oro" id="btn-generar" type="button">Generar</button>
+            </div>
+            <div class="msg-admin" id="msg-generar"></div>
+            <details class="editar">
+                <summary>Importar cartones propios (texto)</summary>
+                <p class="sub" style="margin-top:6px">Una línea por <b>carta</b>: serial del cartón y los 24 números por filas, sin el centro. Las líneas con el mismo serial forman un cartón.</p>
+                <textarea id="imp-texto" rows="5"></textarea>
+                <button class="btn btn-full" id="btn-importar" type="button" style="margin-top:8px">Importar</button>
+                <div class="msg-admin" id="msg-importar"></div>
+            </details>
+        </section>
+    </div>
+    </div>
+
+    <!-- ===================== PAGOS ===================== -->
+    <div class="tab" id="tab-pagos" hidden>
+        <section class="panel">
+            <div class="cartones-head">
+                <h2>PAGOS</h2>
+                <div class="toggles">
+                    <button class="btn" data-pagos="reportado" type="button"><span class="dot pend"></span> Por confirmar</button>
+                    <button class="btn" data-pagos="confirmado" type="button"><span class="dot ok"></span> Confirmados</button>
+                    <button class="btn" data-pagos="rechazado" type="button"><span class="dot mal"></span> Rechazados</button>
+                </div>
+            </div>
+            <div id="lista-pagos" class="lista-pagos"></div>
+        </section>
+    </div>
+
+    <!-- ===================== BUSCAR ===================== -->
+    <div class="tab" id="tab-buscar" hidden>
+        <section class="panel">
+            <h2>BUSCAR</h2>
+            <input id="q" class="q-grande" placeholder="Número de cartón, alias, nombre o teléfono…" autocomplete="off">
+            <div class="leyenda" id="filtros-estado"><span class="sub" style="margin:0 6px 0 0">Filtrar cartones:</span><button type="button" class="chip filtro on" data-estado="">Todos</button><button type="button" class="chip filtro est-c-disponible" data-estado="disponible">Disponibles</button><button type="button" class="chip filtro est-c-reservado" data-estado="reservado">Apartados</button><button type="button" class="chip filtro est-c-reportado" data-estado="reportado">Pago por confirmar</button><button type="button" class="chip filtro est-c-confirmado" data-estado="confirmado">Confirmados</button></div>
+        </section>
+        <div class="admin-grid" style="margin-top:18px">
+            <section class="panel"><h2>JUGADORES</h2><div id="res-usuarios"></div></section>
+            <section class="panel"><h2>CARTONES <span id="res-cnt" class="sub-inline"></span></h2><div class="chips" id="res-cartones"></div>
+                <div id="ver-carton" style="margin-top:14px"></div></section>
+        </div>
+    </div>
+
+    <!-- ===================== IMÁGENES ===================== -->
+    <div class="tab" id="tab-imagenes" hidden>
+        <section class="panel">
+            <div class="cartones-head">
+                <h2>IMÁGENES PARA WHATSAPP</h2>
+                <div class="fila-btns">
+                    <button class="btn btn-oro" id="img-descargar" type="button">Descargar PNG</button>
+                    <button class="btn" id="img-copiar" type="button">Copiar imagen</button>
+                </div>
+            </div>
+            <p class="sub">Se arman solas con los datos actuales (figura, precio, promociones, ganadores). 1080×1080, listas para el grupo.</p>
+            <div class="img-tipos" id="img-tipos">
+                <button data-img="cartel" class="on" type="button">Cartel del canto</button>
+                <button data-img="figura" type="button">Figura del canto</button>
+                <button data-img="como" type="button">Cómo ganar el Rápido</button>
+                <button data-img="rapido" type="button">Formas del Bingo Rápido</button>
+                <button data-img="ganadores" type="button">Ganadores</button>
+                <button data-img="promo" type="button">Promocional de premios</button>
+            </div>
+            <div class="opciones-img">
+                <label class="toggle"><input type="checkbox" id="img-enlace-on"> Mostrar enlace</label>
+                <input id="img-enlace" maxlength="80" placeholder="ej. bingokyd.com o @bingokyd">
+                <button class="btn" id="img-guardar" type="button">Guardar opciones</button>
+            </div>
+            <div class="img-vista"><canvas id="lienzo" width="1080" height="1080"></canvas></div>
+            <div class="gif-caja">
+                <div><b>GIF animado</b><div class="sub" style="margin:2px 0 0">Segunda opción: el Bingo Rápido mostrando sus formas una por una.</div></div>
+                <div class="fila-btns"><button class="btn btn-oro" id="img-gif" type="button">Generar GIF</button><a class="btn" id="gif-descargar" hidden>Descargar GIF</a></div>
+            </div>
+            <div class="img-vista"><img id="gif-vista" alt="" hidden></div>
+            <div class="msg-admin" id="msg-img"></div>
+        </section>
+    </div>
+</main>
+{% endblock %}
+{% block scripts %}
+<script>window.FIGURAS = {{ figuras|tojson }}; window.FORMAS_DOCE = {{ formas_doce|tojson }}; window.ACUM_FIG = {{ acumulado_figura|tojson }};</script>
+<script src="{{ url_for('static', filename='js/comun.js') }}?v=22"></script>
+<script src="{{ url_for('static', filename='js/imagenes.js') }}?v=22"></script>
+<script src="{{ url_for('static', filename='js/admin.js') }}?v=22b"></script>
+{% endblock %}

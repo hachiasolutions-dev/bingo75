@@ -1,0 +1,80 @@
+{% extends 'base.html' %}
+{% block titulo %}Mi perfil · {{ nombre_sitio }}{% endblock %}
+{% from '_iconos.html' import icono %}
+{% block contenido %}
+<main class="contenedor">
+    <div class="perfil-grid">
+        <div style="display:flex; flex-direction:column; gap:20px">
+            <section class="panel panel-oro">
+                <div class="perfil-cab">
+                    <div class="avatar">{{ usuario['nombre'][:1]|upper }}</div>
+                    <div>
+                        <div class="nom">{{ usuario['nombre'] }}</div>
+                        <div class="alias">@{{ usuario['usuario'] }}</div>
+                    </div>
+                </div>
+                <div class="dato"><span>WhatsApp</span><span>{{ usuario['telefono'] }} {{ icono('candado', 'ico-in') }}</span></div>
+                <div class="dato"><span>Premios ganados</span><span>{{ premios|length }}</span></div>
+                <div class="dato"><span>Miembro desde</span><span>{{ usuario['creado'][:10] }}</span></div>
+
+                <details class="editar">
+                    <summary>Editar mis datos</summary>
+                    <form method="post">
+                        <input type="hidden" name="csrf" value="{{ csrf }}">
+                        <input type="hidden" name="accion" value="datos">
+                        <div class="campo"><label>NOMBRE Y APELLIDO</label><input name="nombre" value="{{ usuario['nombre'] }}" maxlength="60" required></div>
+                        <div class="campo"><label>USUARIO (ALIAS)</label><input name="usuario" value="{{ usuario['usuario'] }}" maxlength="20" autocapitalize="none" required><small>Es el nombre que ven los demás si ganas.</small></div>
+                        <div class="campo"><label>TELÉFONO (WHATSAPP)</label><input value="{{ usuario['telefono'] }}" disabled><small>Tu número identifica tu cuenta y no se puede cambiar. Si cambiaste de número, escríbenos.</small></div>
+                        <button class="btn btn-oro btn-full" type="submit">Guardar</button>
+                    </form>
+                </details>
+                <details class="editar">
+                    <summary>Cambiar contraseña</summary>
+                    <form method="post">
+                        <input type="hidden" name="csrf" value="{{ csrf }}">
+                        <input type="hidden" name="accion" value="password">
+                        <div class="campo"><label>CONTRASEÑA ACTUAL</label><input name="actual" type="password" autocomplete="current-password" required></div>
+                        <div class="campo"><label>NUEVA CONTRASEÑA</label><input name="nueva" type="password" autocomplete="new-password" minlength="6" required></div>
+                        <div class="campo"><label>REPITE LA NUEVA</label><input name="nueva2" type="password" autocomplete="new-password" minlength="6" required></div>
+                        <button class="btn btn-oro btn-full" type="submit">Cambiar</button>
+                    </form>
+                </details>
+                <form method="post" action="{{ url_for('logout') }}" style="margin-top:14px">
+                    <input type="hidden" name="csrf" value="{{ csrf }}">
+                    <button class="btn btn-full" type="submit">Cerrar sesión</button>
+                </form>
+            </section>
+        </div>
+
+        <div style="display:flex; flex-direction:column; gap:20px">
+            <section class="panel">
+                <div class="cartones-head">
+                    <h2>MIS CARTONES</h2>
+                    <a class="btn btn-oro" href="{{ url_for('mis_cartones') }}">Ver mis cartones</a>
+                </div>
+                <div class="resumen-estados">
+                    <span class="est ok"><b>{{ conteo.get('confirmado', 0) }}</b> confirmados</span>
+                    <span class="est pend"><b>{{ conteo.get('reportado', 0) }}</b> por confirmar</span>
+                    <span class="est res"><b>{{ conteo.get('reservado', 0) }}</b> apartados</span>
+                </div>
+            </section>
+
+            <section class="panel">
+                <h2>MIS PREMIOS</h2>
+                {% if premios %}
+                <table class="tabla">
+                    <thead><tr><th>CANTO</th><th>PREMIO</th><th>CARTA</th><th>BOLAS</th></tr></thead>
+                    <tbody>
+                    {% for p in premios %}
+                        <tr><td>#{{ p['partida_id'] }}</td><td>{{ premio_nombre.get(p['premio'], p['premio']) }}</td><td>#{{ p['carton_serial'] }}</td><td>{{ p['bolas_cantadas'] }}</td></tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+                {% else %}
+                <div class="vacio">Todavía no has ganado premios. ¡Tu momento llegará!</div>
+                {% endif %}
+            </section>
+        </div>
+    </div>
+</main>
+{% endblock %}

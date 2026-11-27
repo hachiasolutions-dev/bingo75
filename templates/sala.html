@@ -1,0 +1,85 @@
+{% extends 'base.html' %}
+{% block titulo %}En vivo · {{ nombre_sitio }}{% endblock %}
+{% block contenido %}
+<main class="sala">
+    <!-- Columna fija: bola + figura (te siguen al bajar) -->
+    <aside class="col-fija">
+        <section class="panel panel-oro a-bola">
+            <div class="bola-actual-wrap">
+                <span id="estado-tag" class="estado-tag">CONECTANDO…</span>
+                <div id="bola-actual" class="bola-actual vacia"><span class="l">·</span><span class="n">--</span></div>
+                <div class="cont-wrap">
+                    <div class="contador" id="contador">Esperando el próximo canto</div>
+                    <div class="barra" style="margin-top:6px"><div id="barra"></div></div>
+                </div>
+                <div class="ultimas" id="ultimas"></div>
+                <div class="resumen-bolas"><span id="cant-bolas">0 / 75 bolas</span><button id="btn-sonido" class="toggle" type="button">Activar voz</button></div>
+            </div>
+        </section>
+        <section class="panel a-premio premio-actual">
+            <div class="etiqueta-chica" id="premio-etiqueta">FIGURA DEL CANTO</div>
+            <div class="nombre" id="premio-nombre">—</div>
+            <div class="desc" id="premio-desc"></div>
+            <div class="mini" id="premio-mini"></div>
+            <div class="patron-nombre" id="premio-patron"></div>
+            <div class="puntos-premios" id="premio-puntos"></div>
+        </section>
+    </aside>
+
+    <div class="col-main">
+        <!-- Tablero + premios lado a lado -->
+        <div class="fila-tablero">
+            <section class="panel a-tablero">
+                <h2>TABLERO</h2>
+                <div class="tablero" id="tablero"></div>
+            </section>
+            <section class="panel a-premios">
+                <h2>PREMIOS DEL CANTO</h2>
+                <div class="lista-premios" id="lista-premios"></div>
+            </section>
+        </div>
+
+        <!-- Mis cartas -->
+        <section class="panel a-cartones" id="sec-cartones">
+            <div class="cartones-head">
+                <h2>MIS CARTAS</h2>
+                {% if usuario %}
+                <div class="toggles">
+                    <label class="toggle"><input type="checkbox" id="auto-marcar"> Auto-marcar</label>
+                    <label class="toggle"><input type="checkbox" id="ver-figura" checked> Ver figura</label>
+                    <label class="toggle"><input type="checkbox" id="ordenar" checked> Más cercanas primero</label>
+                </div>
+                {% endif %}
+            </div>
+            {% if usuario %}
+                <div class="cartones-grid" id="cartones"></div>
+                <div class="vacio" id="sin-cartones" style="display:none">
+                    Aún no tienes cartas confirmadas para este canto.<br><br><a class="btn btn-oro" href="{{ url_for('comprar') }}">Comprar cartones</a> <a class="btn" href="{{ url_for('mis_cartones') }}">Ver mis cartones</a>
+                </div>
+            {% else %}
+                <div class="vacio">
+                    Puedes ver el canto en vivo sin cuenta.<br>
+                    Para ver y jugar <b>tus cartones</b>, <a href="{{ url_for('login') }}">inicia sesión</a> o <a href="{{ url_for('registro') }}">regístrate</a>.
+                </div>
+            {% endif %}
+        </section>
+    </div>
+</main>
+
+<div id="bolon"><span class="l"></span><span class="n"></span></div>
+<div id="toasts"></div>
+<div class="overlay" id="overlay">
+    <div class="aviso" id="aviso">
+        <div class="icono" id="aviso-icono"></div>
+        <h2 id="aviso-titulo"></h2>
+        <p id="aviso-texto"></p>
+        <button class="btn btn-oro" id="aviso-cerrar" type="button">ENTENDIDO</button>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>window.LOGUEADO = {{ 'true' if usuario else 'false' }}; window.ALIAS = {{ (usuario['usuario'] if usuario else '')|tojson }};</script>
+<script src="{{ url_for('static', filename='js/comun.js') }}?v=22"></script>
+<script src="{{ url_for('static', filename='js/sala.js') }}?v=22"></script>
+{% endblock %}
