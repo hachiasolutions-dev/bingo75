@@ -74,6 +74,44 @@ app.config.update(
     PERMANENT_SESSION_LIFETIME=60 * 60 * 24 * 30,
 )
 
+# ----------------------------------------------------------------------------
+# Velocidad: archivos estáticos con versión automática + caché larga, y respuestas comprimidas
+# ----------------------------------------------------------------------------
+import gzip as _gzip
+
+ESTATICO_VER = str(int(time.time()))   # cambia en cada arranque (cada deploy): el navegador baja lo nuevo
+
+
+@app.url_defaults
+def _version_estatico(endpoint, values):
+    if endpoint == 'static' and 'v' not in values:
+        values['v'] = ESTATICO_VER
+
+
+def _edad_estatico(filename):
+    # Con ?v= el archivo no cambia nunca: un año de caché. Sin versión (audios, fondo del CSS): un día.
+    return 31536000 if request.args.get('v') else 86400
+
+
+app.get_send_file_max_age = _edad_estatico
+
+COMPRIMIBLES = ('text/html', 'text/css', 'application/javascript', 'text/javascript', 'application/json', 'image/svg+xml')
+
+
+@app.after_request
+def _comprimir(r):
+    if (r.status_code != 200 or 'Content-Encoding' in r.headers
+            or r.mimetype not in COMPRIMIBLES or 'gzip' not in request.headers.get('Accept-Encoding', '')):
+        return r
+    r.direct_passthrough = False          # los estáticos llegan como archivo: se leen para comprimirlos (el canal en vivo no entra: es text/event-stream)
+    datos = r.get_data()
+    if len(datos) < 1024:
+        return r
+    r.set_data(_gzip.compress(datos, 6))
+    r.headers['Content-Encoding'] = 'gzip'
+    r.vary.add('Accept-Encoding')
+    return r
+
 
 def ahora():
     return datetime.now().strftime('%Y-%m-%d %H:%M:%S')

@@ -80,6 +80,6 @@
 
 {% block scripts %}
 <script>window.LOGUEADO = {{ 'true' if usuario else 'false' }}; window.ALIAS = {{ (usuario['usuario'] if usuario else '')|tojson }};</script>
-<script src="{{ url_for('static', filename='js/comun.js') }}?v=22"></script>
-<script src="{{ url_for('static', filename='js/sala.js') }}?v=22"></script>
+<script src="{{ url_for('static', filename='js/comun.js') }}"></script>
+<script src="{{ url_for('static', filename='js/sala.js') }}"></script>
 {% endblock %}

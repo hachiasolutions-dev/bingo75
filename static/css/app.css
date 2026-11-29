@@ -26,7 +26,7 @@ body {
     font-family: 'Inter', system-ui, sans-serif;
     color: var(--texto);
     background-color: var(--bg);
-    background-image: linear-gradient(rgba(0,0,0,0.55), rgba(0,0,0,0.75)), url('../img/fondo-premiun.jpg');
+    background-image: linear-gradient(rgba(0,0,0,0.55), rgba(0,0,0,0.75)), url('../img/fondo.webp');
     background-size: cover;
     background-position: center;
     background-attachment: fixed;

@@ -21,7 +21,7 @@ const Imagenes = (() => {
     }
     async function fondo(ctx, W, H) {
         await document.fonts.load('900 60px Montserrat').catch(() => {});
-        const f = await cargarImg('/static/img/fondo-premiun.jpg');
+        const f = await cargarImg('/static/img/fondo-1920.jpg');
         ctx.fillStyle = '#050505'; ctx.fillRect(0, 0, W, H);
         if (f) { const s = Math.max(W / f.width, H / f.height); ctx.drawImage(f, (W - f.width * s) / 2, (H - f.height * s) / 2, f.width * s, f.height * s); }
         ctx.fillStyle = 'rgba(0,0,0,0.62)'; ctx.fillRect(0, 0, W, H);
@@ -32,12 +32,12 @@ const Imagenes = (() => {
         ctx.strokeStyle = 'rgba(197,160,89,0.25)'; ctx.lineWidth = 2 * k; redondeado(ctx, 40 * k, 40 * k, W - 80 * k, H - 80 * k, 28 * k); ctx.stroke();
     }
     async function logo(ctx, x, y, tam, alfa = 1) {
-        const l = await cargarImg('/static/img/logo-bingo.png'); if (!l) return;
+        const l = await cargarImg('/static/img/logo-512.png'); if (!l) return;
         ctx.save(); ctx.globalAlpha = alfa; ctx.shadowColor = 'rgba(197,160,89,0.6)'; ctx.shadowBlur = tam * 0.12;
         ctx.drawImage(l, x - tam / 2, y - tam / 2, tam, tam); ctx.restore();
     }
     async function marcaAgua(ctx, W, H) {
-        const l = await cargarImg('/static/img/logo-bingo.png'); if (!l) return;
+        const l = await cargarImg('/static/img/logo-512.png'); if (!l) return;
         ctx.save(); ctx.globalAlpha = 0.07; const t = W * 0.75; ctx.drawImage(l, W - t * 0.7, H - t * 0.75, t, t); ctx.restore();
         const k = W / 1080; ctx.save(); ctx.globalAlpha = 0.55; ctx.drawImage(l, W - 150 * k, H - 150 * k, 90 * k, 90 * k); ctx.restore();
     }

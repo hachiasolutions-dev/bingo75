@@ -5,17 +5,17 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="theme-color" content="#000000">
     <title>{% block titulo %}{{ nombre_sitio }}{% endblock %}</title>
-    <link rel="icon" href="{{ url_for('static', filename='img/logo-bingo.png') }}">
+    <link rel="icon" href="{{ url_for('static', filename='img/icono-64.png') }}">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@700;900&family=Inter:wght@400;700;900&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}?v=25">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
     <meta name="csrf" content="{{ csrf }}">
 </head>
 {% from '_iconos.html' import icono %}
 <body>
     <header class="topbar">
         <a class="marca" href="{{ url_for('sala') }}">
-            <img src="{{ url_for('static', filename='img/logo-bingo.png') }}" alt="{{ nombre_sitio }}">
+            <img src="{{ url_for('static', filename='img/logo.webp') }}" alt="{{ nombre_sitio }}">
             <span>BINGO <b>75</b></span>
         </a>
         {% set ruta = request.endpoint %}

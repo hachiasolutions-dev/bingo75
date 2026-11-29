@@ -119,6 +119,6 @@
 {% endblock %}
 {% block scripts %}
 <script>window.LOGUEADO = {{ 'true' if usuario else 'false' }};</script>
-<script src="{{ url_for('static', filename='js/comun.js') }}?v=23"></script>
-<script src="{{ url_for('static', filename='js/comprar.js') }}?v=23"></script>
+<script src="{{ url_for('static', filename='js/comun.js') }}"></script>
+<script src="{{ url_for('static', filename='js/comprar.js') }}"></script>
 {% endblock %}

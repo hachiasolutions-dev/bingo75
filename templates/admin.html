@@ -265,7 +265,7 @@
 {% endblock %}
 {% block scripts %}
 <script>window.FIGURAS = {{ figuras|tojson }}; window.FORMAS_DOCE = {{ formas_doce|tojson }}; window.ACUM_FIG = {{ acumulado_figura|tojson }};</script>
-<script src="{{ url_for('static', filename='js/comun.js') }}?v=22"></script>
-<script src="{{ url_for('static', filename='js/imagenes.js') }}?v=22"></script>
-<script src="{{ url_for('static', filename='js/admin.js') }}?v=22b"></script>
+<script src="{{ url_for('static', filename='js/comun.js') }}"></script>
+<script src="{{ url_for('static', filename='js/imagenes.js') }}"></script>
+<script src="{{ url_for('static', filename='js/admin.js') }}"></script>
 {% endblock %}
