@@ -1248,3 +1248,197 @@ body.modo-espera .a-tablero, body.modo-espera .a-premios { display: none; }
 .esp-bolas span:nth-child(3) { bottom: auto; top: 42%; left: 4%; }
 .esp-bolas span:nth-child(4) { bottom: auto; top: 36%; right: 5%; }
 .esp-bolas span { opacity: 0.75; }
+
+/* =====================================================================================
+   V3 · Cartas tradicionales, chips propios, figura plomo, insignias con forma, modos de juego,
+   premios animados y nueva animación de ganadores
+   ===================================================================================== */
+
+/* ---------- Marca ---------- */
+.marca span i { font-style: normal; font-family: 'Montserrat'; font-weight: 900; font-size: 0.72em; letter-spacing: 1px;
+    background: linear-gradient(180deg, #fff3c4, #c5a059); -webkit-background-clip: text; background-clip: text; color: transparent; margin-left: 2px; }
+
+/* ---------- Insignias de rango con forma y destello ---------- */
+.insignia2 { display: inline-flex; align-items: center; gap: 5px; vertical-align: middle; white-space: nowrap; line-height: 1; }
+.insignia2 .fig-rango { flex: none; filter: drop-shadow(0 0 4px rgba(0,0,0,0.6)); overflow: visible; }
+.insignia2 b { font: 900 0.68rem 'Montserrat', sans-serif; letter-spacing: 1.2px; text-transform: uppercase;
+    background: var(--r); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.insignia2 .destello { animation: destello 4.2s ease-in-out infinite; }
+.insignia2.r-plata .destello { animation-delay: 0.7s; } .insignia2.r-oro .destello { animation-delay: 1.4s; } .insignia2.r-platino .destello { animation-delay: 2.1s; }
+@keyframes destello { 0%, 62% { transform: translateX(0) rotate(25deg); } 82%, 100% { transform: translateX(38px) rotate(25deg); } }
+.insignia2.r-platino .fig-rango { animation: brilla-platino 3.6s ease-in-out infinite; }
+@keyframes brilla-platino { 0%, 100% { filter: drop-shadow(0 0 3px rgba(197,209,255,0.5)); } 50% { filter: drop-shadow(0 0 9px rgba(233,238,252,0.95)); } }
+.rc-medalla2 { flex: none; display: flex; align-items: center; justify-content: center; }
+.rc-medalla2 .fig-rango { filter: drop-shadow(0 0 14px rgba(255,255,255,0.18)); }
+.rc-medalla2.grande { margin: 0 auto 12px; animation: respira 2.4s ease-in-out infinite; }
+.rc-medalla2 .insignia2 b { display: none; }
+.escala-rangos .insignia2 { padding: 5px 10px; border-radius: 12px; background: #0c0c0c; border: 1px solid #262626; }
+.saludo .insignia2 b { font-size: 0.6rem; }
+
+/* ---------- Cartas: forma tradicional, cuadrícula con líneas finas ---------- */
+.carton-grid { gap: 0 !important; padding: 0 !important; background: #fffdf6 !important; border-radius: 10px; overflow: hidden;
+    border: 1px solid rgba(0,0,0,0.35); box-shadow: inset 0 0 0 1px rgba(255,255,255,0.5); }
+.carton-grid .h { padding: 5px 0 4px; font-size: 1.05rem; color: #fff !important; letter-spacing: 1px; text-shadow: 0 1px 2px rgba(0,0,0,0.45);
+    background: linear-gradient(180deg, var(--cat-b, #c5a059), var(--cat-c, #8a6418)); border-right: 1px solid rgba(255,255,255,0.18); }
+.carton-grid .h:nth-of-type(6) { border-right: 0; }
+.casilla { aspect-ratio: 6 / 5; border-radius: 0 !important; border: 0 !important;
+    border-right: 1px solid rgba(60,45,15,0.16) !important; border-bottom: 1px solid rgba(60,45,15,0.16) !important;
+    background: var(--cat-tono, #fffdf6); font-family: 'Montserrat'; font-weight: 900; color: #2a2418; }
+.casilla[data-i="4"], .casilla[data-i="9"], .casilla[data-i="14"], .casilla[data-i="19"], .casilla[data-i="24"] { border-right: 0 !important; }
+.casilla[data-i="20"], .casilla[data-i="21"], .casilla[data-i="22"], .casilla[data-i="23"], .casilla[data-i="24"] { border-bottom: 0 !important; }
+.casilla span { position: relative; z-index: 4; }
+.casilla.libre { background: radial-gradient(circle, rgba(255,240,190,0.9), rgba(214,170,70,0.85)) !important; }
+.casilla.libre::before { content: ''; position: absolute; inset: 12% 18% 26%; background: var(--logo-url) center / contain no-repeat; opacity: 0.95; z-index: 3; }
+.casilla.libre span { position: absolute; bottom: 4%; left: 0; right: 0; text-align: center; font-size: 0.45rem !important; letter-spacing: 1px; color: #5a3d06; }
+/* figura: gris plomo, contrasta con los chips dorados y con los números por marcar */
+.carton { --fig-tono: #c3c7cf; --fig: #5d636e; }
+.mostrar-figura .casilla.figura { background: linear-gradient(180deg, #cfd3da, #b4b9c2) !important; color: #1f242c; }
+.mostrar-figura .casilla.figura:not(.marcada)::before { display: none !important; }
+.mostrar-figura .casilla.libre.figura { background: radial-gradient(circle, #e9ecf1, #aeb4be) !important; }
+.fig-tag .ft-nom { color: #c9ced8 !important; }
+/* marca de agua visible (sobre las casillas, sin estorbar) */
+.marca-agua { z-index: 3; opacity: 0.16; }
+.marca-agua::after { opacity: 0.75; color: #3a2c0c; }
+body::after { opacity: 0.045; }
+.minis::after { opacity: 0.14; }
+
+/* ---------- Chips: moneda dorada con aura giratoria propia ---------- */
+.casilla.marcada::after {
+    content: ''; position: absolute; inset: 13% 22%; border-radius: 50%; z-index: 2; left: 50%; top: 50%; width: 74%; height: auto; aspect-ratio: 1;
+    transform: translate(-50%, -50%); inset: auto;
+    background: radial-gradient(circle at 34% 28%, #fffbe8 0 8%, #f6d679 22%, #d9a63a 52%, #8a5f12 100%);
+    box-shadow: 0 0 0 1.5px #fff2bf, 0 0 0 3.5px rgba(176,128,30,0.55), 0 2px 8px rgba(70,45,0,0.45), 0 0 14px 2px rgba(255,205,90,0.55);
+}
+.casilla.marcada::before {
+    content: ''; position: absolute; left: 50%; top: 50%; width: 96%; aspect-ratio: 1; transform: translate(-50%, -50%); border-radius: 50%; z-index: 1;
+    background: conic-gradient(from 0deg, transparent 0 12%, rgba(255,214,102,0.95) 16%, transparent 22% 45%, rgba(255,240,190,0.9) 50%, transparent 56% 78%, rgba(255,190,60,0.9) 83%, transparent 88%);
+    -webkit-mask: radial-gradient(circle, transparent 0 58%, #000 60% 66%, transparent 68%); mask: radial-gradient(circle, transparent 0 58%, #000 60% 66%, transparent 68%);
+    animation: aura-gira 5s linear infinite;
+}
+@keyframes aura-gira { to { transform: translate(-50%, -50%) rotate(360deg); } }
+.casilla.marcada span { color: #2b1d04 !important; text-shadow: 0 1px 0 rgba(255,250,220,0.7); }
+.casilla.sello::after { animation: sello 0.42s cubic-bezier(0.2, 1.6, 0.4, 1) both; }
+@keyframes sello { from { transform: translate(-50%, -50%) scale(1.9) rotate(-40deg); opacity: 0; filter: brightness(2); } to { transform: translate(-50%, -50%) scale(1) rotate(0); opacity: 1; filter: none; } }
+/* número que ya salió y falta por marcar: halo que late */
+.casilla.salio:not(.marcada) { animation: halo-pendiente 1.15s ease-in-out infinite !important; }
+@keyframes halo-pendiente {
+    0%, 100% { box-shadow: inset 0 0 0 2px rgba(214,166,58,0.9), inset 0 0 10px rgba(255,214,102,0.35); }
+    50% { box-shadow: inset 0 0 0 3px #ffcf5a, inset 0 0 18px rgba(255,214,102,0.85); background-color: #fff3cf; }
+}
+.carton.pique .casilla.falta { animation: casilla-fuego 0.8s ease-in-out infinite !important; }
+
+/* ---------- Sala: modo de juego ---------- */
+.modo-juego { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; width: 100%; padding: 10px 12px; border-radius: 14px; background: #0c0c0c; border: 1px solid #262626; }
+.modo-juego > span { font-size: 0.72rem; font-weight: 900; color: var(--texto-2); letter-spacing: 1px; }
+.modo-juego .seg-modo { display: inline-flex; border: 1px solid #333; border-radius: 12px; overflow: hidden; }
+.modo-juego .seg-modo button { background: #101010; color: var(--texto-2); border: 0; padding: 8px 12px; font: 800 0.75rem 'Inter', sans-serif; cursor: pointer; }
+.modo-juego .seg-modo button + button { border-left: 1px solid #262626; }
+.modo-juego .seg-modo button.on { background: var(--oro); color: #1a1205; }
+.modo-juego.bloqueado .seg-modo button:not(.on) { opacity: 0.35; cursor: not-allowed; }
+.modo-juego small { color: var(--texto-3); font-size: 0.7rem; font-weight: 700; flex-basis: 100%; }
+.modo-juego small svg { width: 13px; height: 13px; vertical-align: -2px; }
+body.modo-tablero .celda-t.salio { cursor: pointer; }
+.celda-t.marcada-t { background: radial-gradient(circle at 34% 28%, #fffbe8 0 8%, #f6d679 25%, #d9a63a 60%, #8a5f12) !important; color: #2b1d04 !important;
+    box-shadow: 0 0 0 1.5px #fff2bf, 0 0 10px rgba(255,205,90,0.6) !important; }
+body.modo-tablero .celda-t.salio:not(.marcada-t) { animation: halo-tablero 1.1s ease-in-out infinite; }
+@keyframes halo-tablero { 50% { box-shadow: 0 0 0 2px #ffcf5a, 0 0 14px rgba(255,207,90,0.8); } }
+.aviso-modo { margin: 0 0 12px; padding: 10px 14px; border-radius: 12px; font-size: 0.8rem; font-weight: 700; background: rgba(197,160,89,0.1); border: 1px solid var(--oro-suave); color: var(--oro-claro); }
+
+/* ---------- Bola que aterriza: onda y polvo dorado ---------- */
+.bola-actual { position: relative; }
+.bola-actual.aterriza::after { content: ''; position: absolute; inset: -6px; border-radius: 50%; border: 3px solid rgba(255,214,102,0.9); pointer-events: none;
+    animation: onda 0.9s ease-out forwards; }
+@keyframes onda { from { transform: scale(0.85); opacity: 1; } to { transform: scale(1.7); opacity: 0; } }
+.celda-t.ultima { animation: celda-nueva 0.9s ease-out; }
+@keyframes celda-nueva { 0% { transform: scale(1.9); box-shadow: 0 0 0 10px rgba(255,214,102,0.35), 0 0 30px rgba(255,214,102,0.9); } 100% { transform: scale(1.12); } }
+
+/* ---------- Comprar: premios animados e interactivos ---------- */
+.ps-item { transform-style: preserve-3d; transition: transform 0.25s ease, box-shadow 0.25s ease; cursor: default; will-change: transform; }
+.ps-item:hover { box-shadow: 0 14px 30px rgba(0,0,0,0.55), 0 0 24px rgba(197,160,89,0.25); }
+.ps-item::before { content: ''; position: absolute; inset: 0; pointer-events: none; border-radius: inherit; opacity: 0; transition: opacity 0.25s;
+    background: radial-gradient(160px circle at var(--mx, 50%) var(--my, 50%), rgba(255,226,150,0.18), transparent 60%); }
+.ps-item:hover::before { opacity: 1; }
+.ps-tablero { width: 92px; margin: 10px auto 6px; display: grid; grid-template-columns: repeat(5, 1fr); gap: 3px; padding: 5px; border-radius: 9px;
+    background: #f7f1e1; box-shadow: inset 0 0 0 1px rgba(0,0,0,0.25), 0 4px 10px rgba(0,0,0,0.5); }
+.ps-tablero i { aspect-ratio: 1; border-radius: 50%; background: rgba(60,45,15,0.12); position: relative; }
+.ps-tablero i.c { background: radial-gradient(circle, #e9d9a8, #c9a24a); }
+.ps-tablero i.on { background: radial-gradient(circle at 34% 28%, #fffbe8 0 10%, #f6d679 28%, #d9a63a 60%, #8a5f12); box-shadow: 0 0 6px rgba(255,200,80,0.8);
+    animation: bola-mini 0.45s cubic-bezier(0.3, 1.6, 0.5, 1) both; }
+@keyframes bola-mini { from { transform: translateY(-16px) scale(0.3); opacity: 0; } 60% { transform: translateY(2px) scale(1.15); opacity: 1; } to { transform: none; } }
+.ps-tablero.completa { animation: tablero-listo 0.6s ease-out; }
+@keyframes tablero-listo { 40% { box-shadow: inset 0 0 0 1px rgba(0,0,0,0.25), 0 0 0 4px rgba(255,214,102,0.6), 0 0 26px rgba(255,214,102,0.8); } }
+.ps-fig { min-height: 1.2em; transition: opacity 0.2s; }
+.ps-cuenta { font-size: 0.66rem; color: var(--texto-3); font-weight: 800; letter-spacing: 1px; }
+
+/* ---------- Ganadores: escenario renovado ---------- */
+#ganadores-show { background: radial-gradient(circle at 50% 38%, rgba(64,44,6,0.96), rgba(0,0,0,0.98) 70%); }
+.gs-rayos { position: absolute; left: 50%; top: 42%; width: 220vmax; height: 220vmax; transform: translate(-50%, -50%); pointer-events: none; opacity: 0.35;
+    background: repeating-conic-gradient(from 0deg, rgba(255,214,102,0.22) 0 6deg, transparent 6deg 18deg);
+    -webkit-mask: radial-gradient(circle, #000 0 18%, transparent 55%); mask: radial-gradient(circle, #000 0 18%, transparent 55%);
+    animation: rayos 26s linear infinite; }
+@keyframes rayos { to { transform: translate(-50%, -50%) rotate(360deg); } }
+.gs-titulo { display: flex; gap: clamp(4px, 1.4vw, 10px); justify-content: center; font-size: 0; animation: none !important; position: relative; z-index: 2; }
+.gs-titulo span { width: clamp(40px, 9vw, 70px); height: clamp(40px, 9vw, 70px); border-radius: 50%; display: flex; align-items: center; justify-content: center;
+    font: 900 clamp(1.2rem, 4.6vw, 2.2rem) 'Montserrat', sans-serif; color: #2b1d04; background: radial-gradient(circle at 34% 28%, #fffbe8 0 10%, #f6d679 30%, #d9a63a 62%, #7a5410);
+    box-shadow: 0 6px 16px rgba(0,0,0,0.6), 0 0 22px rgba(255,205,90,0.6), inset 0 -4px 8px rgba(90,60,0,0.4);
+    animation: letra-cae 0.7s cubic-bezier(0.25, 1.5, 0.45, 1) both; animation-delay: calc(var(--k) * 0.11s); }
+.gs-titulo span.x { background: none; box-shadow: none; color: var(--oro-claro); width: auto; text-shadow: 0 0 18px rgba(255,205,90,0.9); }
+@keyframes letra-cae { from { transform: translateY(-120px) rotate(-200deg) scale(0.5); opacity: 0; } to { transform: none; opacity: 1; } }
+.gs-sub { position: relative; z-index: 2; letter-spacing: 2px; text-transform: uppercase; font-size: 0.72rem; color: var(--oro); margin-top: 0; }
+.gs-grid { position: relative; z-index: 2; display: flex !important; flex-wrap: wrap; justify-content: center; gap: 14px; }
+.gs-carta { width: var(--w, 300px); flex: none; padding: 10px 10px 12px; border-radius: 18px; border: 0;
+    background: linear-gradient(#17110a, #0b0906) padding-box, linear-gradient(135deg, #8a6418, #fff1b8, #d4a843, #fff1b8, #8a6418) border-box;
+    border: 2px solid transparent; box-shadow: 0 20px 50px rgba(0,0,0,0.7), 0 0 30px rgba(197,160,89,0.35);
+    animation: gs-voltea 1s cubic-bezier(0.2, 0.9, 0.25, 1.15) both; animation-delay: calc(0.6s + var(--k) * 0.2s); overflow: visible; }
+@keyframes gs-voltea { 0% { opacity: 0; transform: perspective(1000px) rotateX(70deg) translateY(80px) scale(0.6); } 60% { opacity: 1; } 100% { transform: none; } }
+.gs-carta .carton-grid .h { font-size: calc(var(--w, 300px) / 17); padding: 3px 0; }
+.gs-carta .casilla { font-size: calc(var(--w, 300px) / 15.5) !important; }
+.gs-carta .casilla.libre span { font-size: calc(var(--w, 300px) / 48) !important; }
+.gs-carta .serial-pie { display: none; }
+.gs-carta .gs-carton-caja { position: relative; }
+.gs-linea { position: absolute; inset: 0; pointer-events: none; z-index: 6; overflow: visible; }
+.gs-linea polyline { fill: none; stroke: #fff3c4; stroke-width: 3.5; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 0 6px rgba(255,190,60,1)); }
+.gs-carta .casilla.gana { background: radial-gradient(circle at 34% 28%, #fffbe8 0 8%, #f6d679 26%, #d9a63a 60%, #8a5f12) !important; z-index: 5;
+    animation: gana-sello 0.5s cubic-bezier(0.2, 1.6, 0.4, 1) both; }
+.gs-carta .casilla.gana span { color: #2b1d04 !important; }
+@keyframes gana-sello { 0% { transform: scale(1); } 40% { transform: scale(1.45); box-shadow: 0 0 0 4px rgba(255,243,196,0.9), 0 0 28px 8px rgba(255,205,90,1); } 100% { transform: scale(1); box-shadow: 0 0 12px 2px rgba(255,205,90,0.7); } }
+.gs-jugador { font-size: calc(var(--w, 300px) / 21); }
+.gs-premio { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; font-size: calc(var(--w, 300px) / 25); }
+.gs-premio .gs-monto { font-size: calc(var(--w, 300px) / 15); color: #fff3c4; text-shadow: 0 0 12px rgba(255,205,90,0.8); white-space: nowrap; }
+.gs-carta.completa { animation: gs-voltea 1s both, gs-latido 1.3s ease-in-out 0.1s 2; }
+@keyframes gs-latido { 50% { box-shadow: 0 20px 50px rgba(0,0,0,0.7), 0 0 70px 10px rgba(255,214,102,0.75); } }
+.gs-estallido { position: absolute; left: 50%; top: 50%; width: 0; height: 0; pointer-events: none; z-index: 7; }
+.gs-estallido i { position: absolute; width: 7px; height: 7px; border-radius: 50%; background: #fff3c4; box-shadow: 0 0 10px #ffcf5a;
+    animation: estalla 1.1s cubic-bezier(0.1, 0.8, 0.3, 1) forwards; }
+@keyframes estalla { from { transform: translate(0, 0) scale(1); opacity: 1; } to { transform: translate(var(--x), var(--y)) scale(0.2); opacity: 0; } }
+.gs-bolas span { width: calc(var(--w, 300px) / 11); height: calc(var(--w, 300px) / 11); font-size: calc(var(--w, 300px) / 28); }
+.gs-pie { position: relative; z-index: 2; }
+
+/* ---------- Mis cartones: estado en una sola línea ---------- */
+.mi-top { gap: 10px; }
+.mi-top .est, .mi-carton .est { white-space: nowrap; flex: none; display: inline-flex; align-items: center; gap: 6px; }
+
+/* ---------- Detalles con más vida ---------- */
+.btn-oro { position: relative; overflow: hidden; }
+.btn-oro::after { content: ''; position: absolute; top: 0; left: -60%; width: 40%; height: 100%; transform: skewX(-20deg); pointer-events: none;
+    background: linear-gradient(90deg, transparent, rgba(255,255,255,0.55), transparent); transition: left 0.6s ease; }
+.btn-oro:hover::after { left: 130%; }
+.cartones-grid .carton { animation: carta-entra 0.55s cubic-bezier(0.2, 0.9, 0.3, 1.1) both; }
+@keyframes carta-entra { from { opacity: 0; transform: translateY(14px) scale(0.97); } to { opacity: 1; transform: none; } }
+.panel { transition: border-color 0.3s; }
+.premio-item.ganado .num { animation: corona 1.2s ease-out; }
+@keyframes corona { 30% { transform: scale(1.35) rotate(-8deg); box-shadow: 0 0 18px rgba(255,214,102,0.9); } }
+@media (max-width: 760px) {
+    .casilla { aspect-ratio: 6 / 5; }
+    .modo-juego .seg-modo button { padding: 8px 9px; font-size: 0.7rem; }
+    .marca span i { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .casilla.marcada::before, .gs-rayos, .insignia2 .destello { animation: none; }
+}
+.ps-item { animation-fill-mode: backwards !important; }
+/* Chip: centrado y del alto de la casilla (las casillas son más anchas que altas) */
+.casilla.marcada::after { inset: auto !important; left: 50% !important; top: 50% !important; height: 82% !important; width: auto !important; aspect-ratio: 1; }
+.casilla.marcada::before { inset: auto !important; left: 50% !important; top: 50% !important; height: 100% !important; width: auto !important; aspect-ratio: 1; }
+.casilla.marcada span, .gs-carta .casilla.gana span { position: relative; z-index: 6 !important; font-size: 1em; }
+#ganadores-show { overflow-x: hidden !important; overflow-y: auto; }

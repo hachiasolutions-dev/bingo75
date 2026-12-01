@@ -50,7 +50,7 @@
     function celebrarRango(a) {
         const d = document.createElement('div');
         d.className = 'overlay on';
-        d.innerHTML = `<div class="aviso sube-rango r-${a.rango}"><div class="rc-medalla grande r-${a.rango}"><span>${a.nombre[0]}</span></div>
+        d.innerHTML = `<div class="aviso sube-rango r-${a.rango}"><div class="rc-medalla2 grande">${figuraRango(a.rango, 110)}</div>
             <h2>¡SUBISTE A ${a.nombre.toUpperCase()}!</h2><p>Tienes nuevos beneficios. Míralos en tu perfil.</p>
             <div class="fila-btns" style="justify-content:center"><a class="btn" href="/perfil">Ver mi rango</a><button class="btn btn-oro" type="button">¡Genial!</button></div></div>`;
         d.querySelector('button').onclick = () => d.remove();

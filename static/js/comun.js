@@ -89,8 +89,7 @@ function crearCarton(carton, opciones = {}) {
         c.dataset.i = i;
         if (n === 0) {
             c.classList.add('libre');
-            c.innerHTML = '<span>★<br>LIBRE</span>';
-            c.style.textAlign = 'center';
+            c.innerHTML = '<span>LIBRE</span>';
         } else {
             c.dataset.n = n;
             c.innerHTML = `<span>${n}</span>`;
@@ -140,7 +139,32 @@ const ICONOS = {
     estrella: '<path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8L3.5 9.7l5.9-.8z"/>',
 };
 const ico = (n, cls = 'ico-in') => `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONOS[n] || ''}</svg>`;
-const insignia = r => r ? `<span class="insignia r-${r}">${NOMBRE_RANGO[r] || r}</span>` : '';
+// Insignias de rango: cada una con su forma (Bronce rombo, Plata triángulo, Oro esfera, Platino hexágono con estrella)
+// y un destello mínimo que la recorre de vez en cuando.
+const FORMA_RANGO = {
+    bronce: 'M12 1.8 22.2 12 12 22.2 1.8 12Z',
+    plata: 'M12 2.2 22.4 20.6H1.6Z',
+    oro: 'M12 2a10 10 0 1 0 0.01 0Z',
+    platino: 'M12 1.6 21.2 6.8v10.4L12 22.4 2.8 17.2V6.8Z',
+};
+const COLORES_RANGO = {
+    bronce: ['#f3c29a', '#c47a3f', '#6b3a19'], plata: ['#ffffff', '#c3cad1', '#69727a'],
+    oro: ['#fff3c4', '#e2b440', '#7a5410'], platino: ['#ffffff', '#cfd8ff', '#6b7896'],
+};
+function figuraRango(r, tam = 18) {
+    const [a, b, c] = COLORES_RANGO[r] || COLORES_RANGO.bronce;
+    const d = FORMA_RANGO[r] || FORMA_RANGO.bronce;
+    const extra = r === 'platino' ? '<path d="M12 7.2l1.4 2.9 3.2.4-2.3 2.2.6 3.1-2.9-1.5-2.9 1.5.6-3.1-2.3-2.2 3.2-.4z" fill="#fff" opacity="0.92"/>'
+        : r === 'oro' ? '<circle cx="12" cy="12" r="5.2" fill="none" stroke="#fff6cf" stroke-width="1.3" opacity="0.85"/><circle cx="12" cy="12" r="2" fill="#fff6cf" opacity="0.9"/>'
+        : r === 'plata' ? '<path d="M12 9.2 16.6 17.4H7.4Z" fill="none" stroke="#fff" stroke-width="1.1" opacity="0.8"/>'
+        : '<path d="M12 6.8 17.2 12 12 17.2 6.8 12Z" fill="none" stroke="#fde0c4" stroke-width="1.1" opacity="0.85"/>';
+    return `<svg class="fig-rango" width="${tam}" height="${tam}" viewBox="0 0 24 24" aria-hidden="true">
+        <defs><linearGradient id="gr-${r}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="0.5" stop-color="${b}"/><stop offset="1" stop-color="${c}"/></linearGradient>
+        <clipPath id="cl-${r}"><path d="${d}"/></clipPath></defs>
+        <path d="${d}" fill="url(#gr-${r})" stroke="${c}" stroke-width="0.8"/>${extra}
+        <g clip-path="url(#cl-${r})"><rect class="destello" x="-14" y="-4" width="7" height="32" fill="#fff" opacity="0.7" transform="rotate(25 12 12)"/></g></svg>`;
+}
+const insignia = r => r ? `<span class="insignia2 r-${r}">${figuraRango(r)}<b>${NOMBRE_RANGO[r] || r}</b></span>` : '';
 
 const bs = n => new Intl.NumberFormat('es-VE', { maximumFractionDigits: 2 }).format(n || 0) + ' Bs';
 const escHTML = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

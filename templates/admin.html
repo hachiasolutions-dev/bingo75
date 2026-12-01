@@ -1,6 +1,6 @@
 {% extends 'base.html' %}
 {% block titulo %}Admin · {{ nombre_sitio }}{% endblock %}
-{% from '_iconos.html' import icono %}
+{% from '_iconos.html' import icono, insignia %}
 {% block contenido %}
 <main class="contenedor" style="max-width:1300px">
     <nav class="tabs-admin" id="tabs">
@@ -301,10 +301,10 @@
                 <h2>PUNTOS PARA SUBIR</h2>
                 <table>
                     <tr><th>Rango</th><th>Desde (puntos)</th></tr>
-                    <tr><td><span class="insignia r-bronce">Bronce</span></td><td>0</td></tr>
-                    <tr><td><span class="insignia r-plata">Plata</span></td><td><input type="number" data-um="plata"></td></tr>
-                    <tr><td><span class="insignia r-oro">Oro</span></td><td><input type="number" data-um="oro"></td></tr>
-                    <tr><td><span class="insignia r-platino">Platino</span></td><td><input type="number" data-um="platino"></td></tr>
+                    <tr><td>{{ insignia('bronce', 'Bronce') }}</td><td>0</td></tr>
+                    <tr><td>{{ insignia('plata', 'Plata') }}</td><td><input type="number" data-um="plata"></td></tr>
+                    <tr><td>{{ insignia('oro', 'Oro') }}</td><td><input type="number" data-um="oro"></td></tr>
+                    <tr><td>{{ insignia('platino', 'Platino') }}</td><td><input type="number" data-um="platino"></td></tr>
                 </table>
                 <h3 style="margin-top:16px">CÓMO SE GANAN Y SE PIERDEN</h3>
                 <table id="tabla-puntos"></table>

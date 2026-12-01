@@ -1,6 +1,6 @@
 {% extends 'base.html' %}
 {% block titulo %}Mi perfil · {{ nombre_sitio }}{% endblock %}
-{% from '_iconos.html' import icono %}
+{% from '_iconos.html' import icono, insignia %}
 {% block contenido %}
 <main class="contenedor">
     {% if usuario['vetado'] %}
@@ -13,7 +13,7 @@
                     <div class="avatar rango-{{ info.rango }}">{{ usuario['nombre'][:1]|upper }}</div>
                     <div>
                         <div class="nom">{{ usuario['nombre'] }}</div>
-                        <div class="alias">@{{ usuario['usuario'] }} <span class="insignia r-{{ info.rango }}">{{ info.nombre }}</span></div>
+                        <div class="alias">@{{ usuario['usuario'] }} {{ insignia(info.rango, info.nombre) }}</div>
                     </div>
                 </div>
                 <div class="dato"><span>WhatsApp</span><span>{{ usuario['telefono'] }} {{ icono('candado', 'ico-in') }}</span></div>
@@ -62,7 +62,7 @@
         <div style="display:flex; flex-direction:column; gap:20px">
             <section class="panel rango-card r-{{ info.rango }}">
                 <div class="rc-cab">
-                    <div class="rc-medalla r-{{ info.rango }}"><span>{{ info.nombre[:1] }}</span></div>
+                    <div class="rc-medalla2">{{ insignia(info.rango, '', 72) }}</div>
                     <div>
                         <div class="etiqueta-chica">TU RANGO{% if info.fijo %} · ASIGNADO{% endif %}</div>
                         <div class="rc-nombre mont">{{ info.nombre|upper }}</div>
@@ -100,7 +100,7 @@
                         <tr class="neg"><td>Pago falso (y una advertencia)</td><td>{{ conf_rangos.puntos.fraude }}</td></tr>
                     </table>
                     <div class="escala-rangos">
-                        {% for r in rangos %}<span class="insignia r-{{ r }}">{{ nombre_rango[r] }} · {{ conf_rangos.umbrales.get(r, 0) }}+</span>{% endfor %}
+                        {% for r in rangos %}{{ insignia(r, nombre_rango[r] ~ ' · ' ~ conf_rangos.umbrales.get(r, 0) ~ '+') }}{% endfor %}
                     </div>
                 </details>
             </section>

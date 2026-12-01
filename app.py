@@ -65,7 +65,9 @@ def clave_tel(t):
 # El admin se reconoce por el TELÉFONO (fijo), no por el alias (que el usuario puede cambiar)
 ADMINS_TEL = {clave_tel(t) for t in os.environ.get('ADMIN_TELEFONOS', '').split(',') if len(clave_tel(t)) == 10}
 WHATSAPP_ENV = os.environ.get('WHATSAPP_GRUPO_URL', '').strip()
-NOMBRE_SITIO = os.environ.get('NOMBRE_SITIO', 'Bingo Flash 75').strip() or 'Bingo Flash 75'
+NOMBRE_SITIO = os.environ.get('NOMBRE_SITIO', 'Bingo 75 KyD').strip() or 'Bingo 75 KyD'
+if NOMBRE_SITIO in ('Bingo Flash 75', 'Bingo 75'):
+    NOMBRE_SITIO = 'Bingo 75 KyD'
 INTEGRACION_TOKEN = os.environ.get('INTEGRACION_TOKEN', '').strip()   # para n8n (bingo cantado por WhatsApp)
 
 app = Flask(__name__)
@@ -342,7 +344,8 @@ COLUMNAS_NUEVAS = {
     'usuarios': [('advertencias', 'INTEGER NOT NULL DEFAULT 0'), ('vetado', 'INTEGER NOT NULL DEFAULT 0'),
                  ('rango_fijo', 'TEXT'), ('rango_fijo_hasta', 'TEXT'), ('ultimo_rango', 'TEXT'),
                  ('referido_por', 'INTEGER'), ('codigo_ref', 'TEXT'), ('ref_bono', 'INTEGER NOT NULL DEFAULT 0'),
-                 ('perfil_bono', 'INTEGER NOT NULL DEFAULT 0'), ('ultima_compra', 'TEXT'), ('ultima_inactividad', 'TEXT')],
+                 ('perfil_bono', 'INTEGER NOT NULL DEFAULT 0'), ('ultima_compra', 'TEXT'), ('ultima_inactividad', 'TEXT'),
+                 ('modo_juego', "TEXT NOT NULL DEFAULT 'auto'")],
     'pagos': [('regalos', 'INTEGER NOT NULL DEFAULT 0'), ('rapido', 'INTEGER NOT NULL DEFAULT 0'),
               ('fraude', 'INTEGER NOT NULL DEFAULT 0'), ('detalle', 'TEXT')],
     'ganadores': [('numeros', 'TEXT'), ('celdas', 'TEXT'), ('monto', 'REAL'), ('rango', 'TEXT')],
@@ -1087,8 +1090,8 @@ class Juego:
             if self.partida_id is None or self.estado == 'terminado':
                 # próximo canto aún sin crear: se muestran los premios activos del reparto
                 rep = cfg('reparto', c)
-                premios = [{'id': k, 'nombre': NOMBRES_PREMIO[k]} for k in ('rapido', 'figura', 'doce', 'figura2', 'lleno', 'acumulado')
-                           if (rep.get('activos') or {}).get(k, k != 'figura2')]
+                premios = [{'id': k, 'nombre': NOMBRES_PREMIO[k]} for k in ('rapido', 'figura', 'doce', 'lleno')
+                           if (rep.get('activos') or {}).get(k, True) or k == 'lleno']
                 modo, fijos = cfg('premios_modo', c), cfg('premios_fijos', c)
                 recaudado = recaudado_pendiente(c)
             else:
@@ -1776,7 +1779,25 @@ def api_yo():
                     'deudas': deudas, 'bloqueado': bool(vencidas), 'puntos_perdidos_fiado': perdidos,
                     'cobros_pendientes': c.execute("SELECT COUNT(*) FROM cobros WHERE usuario_id = ? AND estado = 'datos'",
                                                    (u['id'],)).fetchone()[0],
-                    'regalos': len(regalos_disponibles(c, u['id']))})
+                    'regalos': len(regalos_disponibles(c, u['id'])), 'modo_juego': u['modo_juego'] or 'auto',
+                    'en_canto': juego.estado in ('jugando', 'pausa')})
+
+
+MODOS_JUEGO = ('auto', 'cartas', 'tablero')
+
+
+@app.route('/api/modo', methods=['POST'])
+@login_requerido
+def api_modo():
+    """Modo de juego del jugador (se guarda en su cuenta). Solo se cambia antes de que empiece el canto."""
+    modo = str((request.get_json(silent=True) or {}).get('modo') or '')
+    if modo not in MODOS_JUEGO:
+        return jsonify({'ok': False, 'mensaje': 'Modo no válido'}), 400
+    if juego.estado in ('jugando', 'pausa') and modo != g.usuario['modo_juego']:
+        return jsonify({'ok': False, 'mensaje': 'El modo de juego solo se cambia antes de que empiece el canto.'})
+    db().execute("UPDATE usuarios SET modo_juego = ? WHERE id = ?", (modo, g.usuario['id']))
+    db().commit()
+    return jsonify({'ok': True, 'modo': modo, 'mensaje': 'Modo de juego guardado'})
 
 
 # ----------------------------------------------------------------------------
@@ -1836,7 +1857,7 @@ def cartas_del_jugador(c, uid):
 @login_requerido
 def api_mis_cartas():
     cartas, modo = cartas_del_jugador(db(), g.usuario['id'])
-    return jsonify({'ok': True, 'cartas': cartas, 'modo': modo})
+    return jsonify({'ok': True, 'cartas': cartas, 'modo': modo, 'modo_juego': g.usuario['modo_juego'] or 'auto'})
 
 
 def carta_en_canto(c, uid, etiqueta_):

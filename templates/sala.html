@@ -65,6 +65,7 @@
 
         <section class="panel a-tablero" id="sec-tablero">
             <h2>TABLERO</h2>
+            <div class="aviso-modo" id="aviso-tablero" hidden>Modo tablero: toca aquí los números que ya salieron y se marcan solos en todas tus cartas.</div>
             <div class="tablero" id="tablero"></div>
         </section>
         <section class="panel a-premios" id="sec-premios">
@@ -84,8 +85,16 @@
                     <button type="button" data-v="4" title="Cuatro cartas"><span class="v-ico" data-i="vista4"></span>4</button>
                     <button type="button" data-v="0" title="Todas"><span class="v-ico" data-i="vistaT"></span>Todas</button>
                 </div>
+                <div class="modo-juego" id="modo-juego">
+                    <span>MODO DE JUEGO</span>
+                    <div class="seg-modo" id="seg-modo">
+                        <button type="button" data-modo="auto">Automático</button>
+                        <button type="button" data-modo="cartas">En las cartas</button>
+                        <button type="button" data-modo="tablero">En el tablero</button>
+                    </div>
+                    <small id="modo-ayuda"></small>
+                </div>
                 <div class="toggles">
-                    <label class="toggle"><input type="checkbox" id="auto-marcar"> Auto-marcar</label>
                     <label class="toggle"><input type="checkbox" id="ver-figura" checked> Ver figura</label>
                     <label class="toggle"><input type="checkbox" id="ordenar" checked> Más cercanas primero</label>
                 </div>
@@ -115,6 +124,7 @@
 <div class="verificando" id="verificando" hidden>{{ icono('trofeo', 'ico-in') }} <span>VERIFICANDO BINGO</span> <b id="verif-s">20</b> <span>s para cantar</span></div>
 <div id="bolon"><span class="l"></span><span class="n"></span></div>
 <div id="ganadores-show" role="dialog" aria-modal="true" aria-label="Ganadores">
+    <div class="gs-rayos" aria-hidden="true"></div>
     <div class="gs-chispas" id="gs-chispas"></div>
     <button class="gs-cerrar" id="gs-cerrar" type="button" aria-label="Cerrar">×</button>
     <div class="gs-titulo" id="gs-titulo">¡BINGO!</div>

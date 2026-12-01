@@ -176,7 +176,7 @@
         const u = j.jugador; if (!u) return;
         const r = u.rango;
         document.querySelectorAll('#tabla-jug [data-u]').forEach(f => f.classList.toggle('sel', Number(f.dataset.u) === id));
-        $('jug-detalle').innerHTML = `<div class="rc-cab"><div class="rc-medalla r-${r.rango}"><span>${r.nombre[0]}</span></div>
+        $('jug-detalle').innerHTML = `<div class="rc-cab"><div class="rc-medalla2">${figuraRango(r.rango, 56)}</div>
             <div><div class="nom mont" style="font-size:1.1rem">@${esc(u.usuario)} ${insignia(r.rango)}${u.vetado ? ' <span class="chip-vetado">VETADO</span>' : ''}</div>
             <div class="sub" style="margin:0">${esc(u.nombre)} · <a href="${wa(u.telefono)}" target="_blank" rel="noopener">${esc(u.telefono)}</a> · desde ${esc(u.creado.slice(0, 10))}</div>
             <div class="sub" style="margin:0"><b>${r.puntos}</b> puntos · advertencias ${u.advertencias} · regalos ${u.regalos} · código ${esc(u.codigo_ref || '')}${u.rango_fijo ? ` · rango fijo ${esc(u.rango_fijo)}${u.rango_fijo_hasta ? ' hasta ' + esc(u.rango_fijo_hasta) : ''}` : ''}</div></div></div>

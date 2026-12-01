@@ -27,22 +27,70 @@
     }
 
     // ---------- Premios del próximo canto ----------
+    // Cada premio muestra cómo se gana: las bolitas caen en un tablerito y forman el patrón.
+    // El Bingo Rápido pasa por todos sus ejemplos (líneas, diagonales, esquinas, cruces).
     let firmaPremios = '';
+    let ciclo = 0;   // cambia al volver a pintar: detiene las animaciones anteriores
+    const espera = ms => new Promise(r => setTimeout(r, ms));
+    const reducido = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    function pasosDe(p) {
+        if (p.id === 'rapido') return PATRONES_RAPIDO.map(([nombre, idxs]) => ({ texto: nombre, celdas: idxs }));
+        if (p.id === 'lleno') return [{ texto: 'Los 24 números', celdas: [...Array(25).keys()], rapido: true }];
+        if (p.id === 'doce' && !p.mask) return [{ texto: '12 números cualesquiera', azar: 12 }];
+        if (p.mask) return [{ texto: p.figura || '', celdas: p.mask }];
+        return [{ texto: 'Figura por anunciar', celdas: [0, 4, 6, 8, 12, 16, 18, 20, 24] }];
+    }
+    async function animarPremio(el, p, miCiclo) {
+        const celdas = [...el.querySelectorAll('.ps-tablero i')];
+        const tab = el.querySelector('.ps-tablero'), txt = el.querySelector('.ps-fig'), cuenta = el.querySelector('.ps-cuenta');
+        const pasos = pasosDe(p);
+        await espera(500 + Math.random() * 600);
+        for (let vuelta = 0; ciclo === miCiclo; vuelta++) {
+            const paso = pasos[vuelta % pasos.length];
+            let orden = paso.celdas ? [...paso.celdas] : [];
+            if (paso.azar) {
+                const libres = [...Array(25).keys()].filter(i => i !== CENTRO).sort(() => Math.random() - 0.5);
+                orden = libres.slice(0, paso.azar);
+            }
+            orden = orden.filter(i => i !== CENTRO).sort(() => Math.random() - 0.5);
+            celdas.forEach(c => c.classList.remove('on'));
+            tab.classList.remove('completa');
+            txt.textContent = paso.texto;
+            for (let k = 0; k < orden.length && ciclo === miCiclo; k++) {
+                celdas[orden[k]].classList.add('on');
+                if (cuenta) cuenta.textContent = paso.azar ? `${k + 1} / ${paso.azar}` : '';
+                await espera(reducido ? 0 : paso.rapido ? 70 : 190);
+            }
+            if (ciclo !== miCiclo) return;
+            tab.classList.remove('completa'); void tab.offsetWidth; tab.classList.add('completa');
+            await espera(pasos.length > 1 ? 1100 : 1900);
+        }
+    }
     function pintarPremios() {
-        const lista = (V.premios || []).filter(p => p.monto > 0 || p.id !== 'acumulado');
+        const lista = (V.premios || []).filter(p => p.id !== 'acumulado' || p.monto > 0);
         $('premios-venta').hidden = !lista.length;
         const firma = lista.map(p => p.id + (p.figura || '')).join('|');
         $('pv-modo').innerHTML = V.modo_premios === 'fijo' ? 'Montos fijos' : '<span class="vivo"></span> Crecen con cada cartón vendido';
         if (firma !== firmaPremios) {
             firmaPremios = firma;
+            const miCiclo = ++ciclo;
             $('premios-strip').innerHTML = lista.map((p, k) => `<div class="ps-item ${p.id === 'acumulado' ? 'acumulado' : ''}" style="--k:${k}" data-p="${p.id}">
                 <div class="ps-nombre">${escHTML(p.nombre)}</div>
-                ${miniHTML(p.mask || EJEMPLO[p.id] || [])}
-                <div class="ps-fig">${escHTML(p.figura && p.figura !== 'Libre' ? p.figura : p.id === 'rapido' ? 'Líneas, esquinas o cruz' : p.id === 'doce' ? 'Cualquier 12 números' : p.id === 'lleno' ? 'Los 24 números' : '')}</div>
+                <div class="ps-tablero">${[...Array(25).keys()].map(i => `<i class="${i === CENTRO ? 'c' : ''}"></i>`).join('')}</div>
+                <div class="ps-fig"></div><div class="ps-cuenta"></div>
                 <div class="ps-monto" data-valor="0">${bs(0)}</div></div>`).join('');
+            lista.forEach(p => animarPremio(document.querySelector(`.ps-item[data-p="${p.id}"]`), p, miCiclo));
         }
         lista.forEach(p => { const el = document.querySelector(`.ps-item[data-p="${p.id}"] .ps-monto`); if (el) contarHasta(el, Math.round(p.monto || 0)); });
     }
+    // Interacción: la tarjeta se inclina siguiendo el dedo o el ratón y una luz la sigue
+    $('premios-strip').addEventListener('pointermove', e => {
+        const it = e.target.closest('.ps-item'); if (!it || reducido) return;
+        const r = it.getBoundingClientRect(), x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
+        it.style.setProperty('--mx', x * 100 + '%'); it.style.setProperty('--my', y * 100 + '%');
+        it.style.transform = `perspective(600px) rotateX(${(0.5 - y) * 12}deg) rotateY(${(x - 0.5) * 14}deg) translateY(-4px)`;
+    });
+    $('premios-strip').addEventListener('pointerout', e => { const it = e.target.closest('.ps-item'); if (it && !it.contains(e.relatedTarget)) it.style.transform = ''; });
 
     function pintarCats() {
         const activas = Object.entries(V.categorias).filter(([, x]) => x.activa);

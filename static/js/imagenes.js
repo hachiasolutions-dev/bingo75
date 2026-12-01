@@ -90,7 +90,7 @@ const Imagenes = (() => {
         async cartel(ctx, W, H, D) {
             await fondo(ctx, W, H);
             await logo(ctx, W / 2, 175, 250);
-            textoOro(ctx, 'BINGO 75 EN VIVO', W / 2, 340, 78);
+            textoOro(ctx, 'BINGO 75 KyD', W / 2, 340, 78);
             texto(ctx, D.venta.proximo_canto || 'Próximo canto muy pronto', W / 2, 405, { tam: 36, color: '#fff', peso: 700 });
             const premios = D.estado.premios.slice(0, 6);
             const n = premios.length, sep = 24, ancho = Math.min(210, (W - 160 - sep * (n - 1)) / n), x0 = (W - (ancho * n + sep * (n - 1))) / 2;
@@ -254,7 +254,7 @@ const Imagenes = (() => {
         const b = base.getContext('2d');
         await fondo(b, W, H);
         await logo(b, W / 2, 92, 120);
-        textoOro(b, 'BINGO 75 EN VIVO', W / 2, 185, 48);
+        textoOro(b, 'BINGO 75 KyD', W / 2, 185, 48);
         await marcaAgua(b, W, H);
         const lienzo = document.createElement('canvas'); lienzo.width = W; lienzo.height = H;
         const ctx = lienzo.getContext('2d', { willReadFrequently: true });

@@ -11,12 +11,12 @@
     <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
     <meta name="csrf" content="{{ csrf }}">
 </head>
-{% from '_iconos.html' import icono %}
+{% from '_iconos.html' import icono, insignia %}
 <body style="--logo-url: url('{{ url_for('static', filename='img/logo.webp') }}')">
     <header class="topbar">
         <a class="marca" href="{{ url_for('sala') }}">
             <img src="{{ url_for('static', filename='img/logo.webp') }}" alt="{{ nombre_sitio }}" draggable="false">
-            <span>BINGO <b>75</b></span>
+            <span>BINGO <b>75</b> <i>KyD</i></span>
         </a>
         {% set ruta = request.endpoint %}
         {% if ruta not in ('admin', 'login', 'registro') %}
@@ -31,7 +31,7 @@
         <nav class="nav">
             <a href="{{ whatsapp_url or '#' }}" {% if whatsapp_url %}target="_blank" rel="noopener"{% else %}data-sin-enlace="1"{% endif %} class="btn-wa" id="btn-wa" title="Grupo de WhatsApp">{{ icono('whatsapp', 'ico-in') }}<span>Grupo</span></a>
             {% if usuario %}
-                <a class="saludo" href="{{ url_for('perfil') }}">@{{ usuario['usuario'] }} {% if mi_rango %}<span class="insignia r-{{ mi_rango }}">{{ nombre_rango[mi_rango] }}</span>{% endif %}</a>
+                <a class="saludo" href="{{ url_for('perfil') }}">@{{ usuario['usuario'] }} {% if mi_rango %}{{ insignia(mi_rango, nombre_rango[mi_rango]) }}{% endif %}</a>
                 {% if es_admin %}<a href="{{ url_for('admin') if ruta != 'admin' else url_for('sala') }}" class="admin-link">{{ 'Panel admin' if ruta != 'admin' else '← Ver como cliente' }}</a>{% endif %}
                 <form method="post" action="{{ url_for('logout') }}">
                     <input type="hidden" name="csrf" value="{{ csrf }}">

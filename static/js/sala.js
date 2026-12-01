@@ -9,7 +9,8 @@
     let marcas = {};              // serial -> Set(números marcados)
     let proximaAt = null;
     let sonido = leerLS('b75:sonido', false);
-    let autoMarcar = leerLS('b75:auto', true);   // activado por defecto
+    let modoJuego = 'auto';       // auto · cartas (marca en cada carta) · tablero (marca en el tablero y se refleja en las cartas)
+    let marcasTablero = new Set();
     let verFigura = leerLS('b75:figura', true);
     let ordenar = leerLS('b75:ordenar', true);   // cartas más cercanas al bingo, primero
     let vista = leerLS('b75:vista', innerWidth < 760 ? 2 : 0);   // 1, 2, 4 o 0 (todas)
@@ -117,12 +118,14 @@
             const j = await r.json();
             cartones = j.cartas || [];
             modoCartas = j.modo;
+            modoJuego = j.modo_juego || 'auto';
         } finally { cargando = false; }
         $('titulo-cartas').textContent = modoCartas === 'jugando' ? 'MIS CARTAS EN JUEGO' : (cartones.length ? 'MIS CARTAS PARA EL PRÓXIMO CANTO' : 'MIS CARTAS');
         const cont = $('cartones');
         cont.innerHTML = '';
         $('sin-cartones').style.display = cartones.length ? 'none' : 'block';
         cargarMarcas();
+        pintarModo();
         cartones.forEach((c, k) => c.orden = k);
         for (const c of cartones) {
             const el = crearCarton(c, { onClick: (n, celda) => alternarMarca(c.serial, n, celda), onVer: verGrande });
@@ -138,10 +141,60 @@
     }
 
     function alternarMarca(serial, n, celda) {
+        if (modoJuego === 'auto') { toast('Estás en modo automático: tus cartas se marcan solas.'); return; }
+        if (modoJuego === 'tablero') { toast('Estás en modo tablero: marca los números en el tablero.'); return; }
         const set = marcas[serial];
         if (set.has(n)) set.delete(n); else set.add(n);
         celda.classList.toggle('marcada', set.has(n));
+        if (set.has(n)) { celda.classList.remove('sello'); void celda.offsetWidth; celda.classList.add('sello'); }
         guardarMarcas(serial);
+    }
+
+    // ---------- Modo de juego (se guarda en tu cuenta; solo se cambia antes de que empiece el canto) ----------
+    const AYUDA_MODO = {
+        auto: 'Tus cartas se marcan solas con cada bola.',
+        cartas: 'Tú colocas tus chips tocando los números en cada carta.',
+        tablero: 'Tocas el número en el tablero y se marca en todas tus cartas.',
+    };
+    const enCanto = () => S && (S.estado === 'jugando' || S.estado === 'pausa');
+    function pintarModo() {
+        if (!window.LOGUEADO) return;
+        document.querySelectorAll('#seg-modo [data-modo]').forEach(b => b.classList.toggle('on', b.dataset.modo === modoJuego));
+        const bloq = enCanto();
+        $('modo-juego').classList.toggle('bloqueado', !!bloq);
+        $('modo-ayuda').innerHTML = AYUDA_MODO[modoJuego] + (bloq ? ` ${ico('candado')} Se cambia antes de que empiece el canto.` : ' Queda guardado para tus próximos cantos.');
+        document.body.classList.toggle('modo-tablero', modoJuego === 'tablero');
+        $('aviso-tablero').hidden = !(modoJuego === 'tablero' && modoCartas === 'jugando' && bloq);
+    }
+    const claveTablero = () => `b75:mt:${S ? S.partida_id : 0}`;
+    function cargarTablero() { marcasTablero = new Set(leerLS(claveTablero(), [])); }
+    if (window.LOGUEADO) {
+        $('seg-modo').addEventListener('click', async e => {
+            const b = e.target.closest('[data-modo]'); if (!b || b.dataset.modo === modoJuego) return;
+            if (enCanto()) { toast('El modo de juego solo se cambia antes de que empiece el canto.'); return; }
+            const j = await postJSON('/api/modo', { modo: b.dataset.modo });
+            if (!j.ok) { toast(j.mensaje || 'No se pudo cambiar'); return; }
+            modoJuego = j.modo; pintarModo(); pintarCartones();
+            toast(`Modo de juego: ${b.textContent}. ${AYUDA_MODO[modoJuego]}`);
+        });
+        // Modo tablero: tocar un número que ya salió lo marca (o desmarca) en todas las cartas
+        $('tablero').addEventListener('click', e => {
+            const c = e.target.closest('.celda-t'); if (!c || modoJuego !== 'tablero' || modoCartas !== 'jugando' || !enCanto()) return;
+            const n = Number(c.textContent);
+            if (!S.bolas.includes(n)) { toast(`El ${etiqueta(n)} todavía no ha salido.`); return; }
+            const marcar = !marcasTablero.has(n);
+            if (marcar) marcasTablero.add(n); else marcasTablero.delete(n);
+            guardarLS(claveTablero(), [...marcasTablero]);
+            for (const carta of cartones) if (carta.numeros.includes(n)) {
+                const set = marcas[carta.serial];
+                if (marcar) set.add(n); else set.delete(n);
+                guardarMarcas(carta.serial);
+                const cel = document.querySelector(`#cartones .carton[data-serial="${carta.serial}"] .casilla[data-n="${n}"]`);
+                if (cel && marcar) { cel.classList.remove('sello'); void cel.offsetWidth; cel.classList.add('sello'); }
+            }
+            c.classList.toggle('marcada-t', marcar);
+            pintarCartones();
+        });
     }
 
     async function cantarBingo(serial, btn) {
@@ -169,7 +222,7 @@
         document.querySelectorAll('#cartones .carton').forEach(el => {
             const c = cartones.find(x => x.serial === el.dataset.serial);
             const set = marcas[c.serial];
-            if (autoMarcar && activo) {
+            if (modoJuego === 'auto' && activo) {
                 let cambio = false;
                 for (const n of c.numeros) if (n && bolas.has(n) && !set.has(n)) { set.add(n); cambio = true; }
                 if (cambio) guardarMarcas(c.serial);
@@ -345,9 +398,7 @@
             tx = null;
             if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) irPagina(pagina + (dx < 0 ? 1 : -1), dx < 0 ? 1 : -1);
         }, { passive: true });
-        $('auto-marcar').checked = autoMarcar;
         $('ver-figura').checked = verFigura;
-        $('auto-marcar').addEventListener('change', e => { autoMarcar = e.target.checked; guardarLS('b75:auto', autoMarcar); pintarCartones(); });
         $('ordenar').checked = ordenar;
         $('ordenar').addEventListener('change', e => { ordenar = e.target.checked; guardarLS('b75:ordenar', ordenar); pintarCartones(); });
         $('ver-figura').addEventListener('change', e => { verFigura = e.target.checked; guardarLS('b75:figura', verFigura); pintarCartones(); });
@@ -379,11 +430,14 @@
         $('ultimas').innerHTML = bolasVis.slice(-6, -1).reverse().map(n => `<div class="bolita">${n}</div>`).join('');
         $('cant-bolas').textContent = `${bolasVis.length} / 75 bolas`;
         const set = new Set(bolasVis);
+        const enTablero = window.LOGUEADO && modoJuego === 'tablero' && m === 'vivo';
         for (let n = 1; n <= 75; n++) {
             const c = $('t-' + n);
             c.classList.toggle('salio', set.has(n));
             c.classList.toggle('ultima', n === ult);
+            c.classList.toggle('marcada-t', enTablero && marcasTablero.has(n));
         }
+        pintarModo();
         $('sec-tablero').hidden = m === 'espera';
         $('sec-premios').hidden = m === 'espera' && S.estado !== 'espera';
         $('espera').hidden = m !== 'espera';
@@ -554,48 +608,95 @@
         $('gs-chispas').innerHTML = reducido ? '' : [...Array(28)].map(() =>
             `<i style="left:${Math.random() * 100}%;--x:${(Math.random() * 120 - 60).toFixed(0)}px;--d:${(2.5 + Math.random() * 3).toFixed(2)}s;--r:${(-Math.random() * 5).toFixed(2)}s"></i>`).join('');
     }
+    let timersShow = [];
+    const luego = (fn, ms) => timersShow.push(setTimeout(fn, ms));
+    // Trazos del Bingo Rápido: la línea que se dibuja sobre la carta según el patrón ganado
+    function trazosDe(patron, celdas) {
+        if (!patron) return [];
+        if (/^Línea|^Diagonal/.test(patron)) return [[...celdas].sort((a, b) => a - b)];
+        if (patron === '4 esquinas') return [[0, 4, 24, 20, 0]];
+        if (patron === 'Cruz pequeña') return [[7, 12, 17], [11, 12, 13]];
+        if (patron === 'Cruz grande') return [[2, 12, 22], [10, 12, 14]];
+        return [];
+    }
+    function tamCarta(n) {
+        const cols = n === 1 ? 1 : (innerWidth < 720 ? 2 : Math.min(n, 4));
+        const filas = Math.ceil(n / cols);
+        let w = Math.min(340, (innerWidth - 36 - (cols - 1) * 14) / cols);
+        const disponible = innerHeight - 200;
+        if (filas * (w * 1.08 + 96) > disponible) w = (disponible / filas - 96) / 1.08;
+        return Math.max(138, Math.floor(w));
+    }
     function siguienteTanda() {
+        timersShow.forEach(clearTimeout); timersShow = [];
         const t = colaShow.shift();
         if (!t) { cerrarShow(); return; }
         mostrando = true;
         const show = $('ganadores-show');
         show.classList.add('on');
         chispas();
-        const tit = $('gs-titulo');
-        tit.textContent = t.titulo || '¡BINGO!';
-        tit.style.animation = 'none'; void tit.offsetWidth; tit.style.animation = '';
-        $('gs-sub').textContent = t.grupo.length > 1 ? `${t.grupo.length} cartas ganadoras` : 'Carta ganadora';
+        // Título: las letras B-I-N-G-O caen como bolas
+        $('gs-titulo').innerHTML = [...'BINGO'].map((l, k) => `<span style="--k:${k}">${l}</span>`).join('') + '<span class="x" style="--k:5">!</span>';
+        $('gs-sub').textContent = (t.titulo && t.titulo !== '¡BINGO!' ? t.titulo + ' · ' : '') + (t.grupo.length > 1 ? `${t.grupo.length} cartas ganadoras` : 'Carta ganadora');
         $('gs-lote').textContent = t.partes > 1 ? `Tanda ${t.parte} de ${t.partes}` : '';
         const grid = $('gs-grid');
-        grid.style.setProperty('--n', t.grupo.length);
         grid.innerHTML = '';
+        const w = tamCarta(t.grupo.length);
         const bolasCanto = S ? S.bolas : [];
         t.grupo.forEach((g, k) => {
             const caja = document.createElement('div');
             caja.className = 'gs-carta';
             caja.style.setProperty('--k', k);
-            const monto = S ? montoDe(g) : 0;
+            caja.style.setProperty('--w', w + 'px');
+            const monto = S ? montoDe(g) : (g.monto || 0);
             caja.innerHTML = `<div class="gs-jugador"><span class="et">Jugador:</span> @${escHTML(g.usuario)} ${insignia(g.rango)}</div>
-                <div class="gs-premio">${escHTML(g.premio_nombre || '')}${g.patron ? ' · ' + escHTML(g.patron) : ''}${monto ? ' · ' + bs(monto) : ''}</div>`;
-            if (g.numeros) {
-                const carta = crearCarton({ serial: g.serial, numeros: g.numeros, categoria: colorDe(g.serial) }, { estatico: true });
-                caja.appendChild(carta);
-                // las casillas ganadoras se encienden en el orden en que salieron sus bolas
-                const orden = [...(g.celdas || [])].sort((a, b) => bolasCanto.indexOf(g.numeros[a]) - bolasCanto.indexOf(g.numeros[b]));
-                const paso = Math.min(260, 3600 / Math.max(1, orden.length));
-                orden.forEach((idx, j) => setTimeout(() => {
-                    const cel = carta.querySelector(`.casilla[data-i="${idx}"]`);
-                    if (cel) cel.classList.add('gana');
-                }, 900 + k * 200 + j * paso));
-                setTimeout(() => {
-                    caja.classList.add('completa');
-                    const nums = orden.map(i => g.numeros[i]).filter(Boolean);
-                    caja.insertAdjacentHTML('beforeend', `<div class="gs-bolas">${nums.map((n, j) => `<span style="--k:${j}">${n}</span>`).join('')}</div>`);
-                }, 900 + k * 200 + orden.length * paso + 200);
-            } else {
-                caja.insertAdjacentHTML('beforeend', `<div class="sub">Carta ${escHTML(g.serial)}</div>`);
-            }
+                <div class="gs-premio"><span>${escHTML(g.premio_nombre || '')}${g.patron && g.patron !== g.premio_nombre ? ' · ' + escHTML(g.patron) : ''}</span>${monto ? '<b class="gs-monto">0 Bs</b>' : ''}</div>`;
             grid.appendChild(caja);
+            if (!g.numeros) { caja.insertAdjacentHTML('beforeend', `<div class="sub">Carta ${escHTML(g.serial)}</div>`); return; }
+            const marco = document.createElement('div');
+            marco.className = 'gs-carton-caja';
+            const carta = crearCarton({ serial: g.serial, numeros: g.numeros, categoria: colorDe(g.serial) }, { estatico: true });
+            marco.appendChild(carta);
+            caja.appendChild(marco);
+            // las casillas ganadoras se encienden en el orden en que salieron sus bolas
+            const orden = [...(g.celdas || [])].filter(i => i !== CENTRO).sort((a, b) => bolasCanto.indexOf(g.numeros[a]) - bolasCanto.indexOf(g.numeros[b]));
+            const inicio = 1500 + k * 260;
+            const paso = Math.min(300, 3300 / Math.max(1, orden.length));
+            const fin = inicio + orden.length * paso;
+            orden.forEach((idx, j) => luego(() => {
+                const cel = carta.querySelector(`.casilla[data-i="${idx}"]`);
+                if (cel) cel.classList.add('gana');
+            }, inicio + j * paso));
+            // Línea dorada que une el patrón del Bingo Rápido
+            const trazos = g.premio === 'rapido' ? trazosDe(g.patron, g.celdas || []) : [];
+            if (trazos.length) luego(() => {
+                const base = marco.getBoundingClientRect();
+                const centro = i => { const r = carta.querySelector(`.casilla[data-i="${i}"]`).getBoundingClientRect(); return `${(r.left + r.width / 2 - base.left).toFixed(1)},${(r.top + r.height / 2 - base.top).toFixed(1)}`; };
+                const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+                svg.setAttribute('class', 'gs-linea');
+                svg.setAttribute('width', base.width); svg.setAttribute('height', base.height);
+                svg.innerHTML = trazos.map(tz => `<polyline points="${tz.map(centro).join(' ')}"/>`).join('');
+                marco.appendChild(svg);
+                svg.querySelectorAll('polyline').forEach(pl => {
+                    const largo = pl.getTotalLength();
+                    pl.style.strokeDasharray = largo; pl.style.strokeDashoffset = largo;
+                    pl.animate([{ strokeDashoffset: largo }, { strokeDashoffset: 0 }], { duration: Math.max(600, fin - inicio), easing: 'ease-in-out', fill: 'forwards' });
+                });
+            }, inicio);
+            luego(() => {
+                caja.classList.add('completa');
+                const est = document.createElement('div');
+                est.className = 'gs-estallido';
+                est.innerHTML = reducido ? '' : [...Array(26)].map((_, i) => {
+                    const ang = (i / 26) * Math.PI * 2, dist = 70 + Math.random() * 90;
+                    return `<i style="--x:${(Math.cos(ang) * dist).toFixed(0)}px;--y:${(Math.sin(ang) * dist).toFixed(0)}px"></i>`;
+                }).join('');
+                marco.appendChild(est);
+                const nums = orden.map(i => g.numeros[i]).filter(Boolean);
+                caja.insertAdjacentHTML('beforeend', `<div class="gs-bolas">${nums.map((n, j) => `<span style="--k:${j}">${n}</span>`).join('')}</div>`);
+                const m = caja.querySelector('.gs-monto');
+                if (m) contarHasta(m, Math.round(monto), 1200);
+            }, fin + 250);
         });
         const barra = $('gs-tiempo');
         barra.style.transition = 'none'; barra.style.width = '0%'; void barra.offsetWidth;
@@ -605,6 +706,7 @@
     }
     function cerrarShow() {
         clearTimeout(timerShow);
+        timersShow.forEach(clearTimeout); timersShow = [];
         colaShow.length = 0;
         mostrando = false;
         $('ganadores-show').classList.remove('on');
@@ -644,6 +746,7 @@
         recibidoEn = Date.now();
         document.body.classList.toggle('en-vivo', S.estado === 'jugando');
         if (ultimoEvento === null) ultimoEvento = S.eventos.length ? Math.max(...S.eventos.map(e => e.id)) : 0;
+        if (!antes || antes.partida_id !== S.partida_id) cargarTablero();
         const recargar = !antes || antes.partida_id !== S.partida_id || antes.estado !== S.estado
             || (antes.bolas.length === 0 && S.bolas.length > 0)
             || (modoCartas === 'proximo' && antes.venta_version !== S.venta_version);
