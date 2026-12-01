@@ -1506,3 +1506,8 @@ body.modo-tablero .celda-t.salio:not(.marcada-t) { animation: halo-tablero 1.1s 
 .rango-tarjeta li b { color: var(--r-txt); white-space: nowrap; }
 .rango-tarjeta .tu-rango { position: absolute; top: 10px; right: -34px; transform: rotate(35deg); background: var(--r); color: #1a1a1a; font: 900 0.6rem 'Montserrat'; letter-spacing: 1px; padding: 3px 36px; }
 @media (max-width: 760px) { .marca span i { display: inline !important; } }
+/* Animación de ganadores: bolitas con espacio y serial discreto dentro de la carta */
+.gs-bolas { gap: 7px !important; padding: 0 4px; }
+.gs-bolas span { flex: none; }
+.gs-carta .carton-top { justify-content: flex-end; margin-bottom: 4px; }
+.gs-carta .carton-top .serial { font-size: calc(var(--w, 300px) / 26); opacity: 0.8; }

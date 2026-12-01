@@ -70,8 +70,8 @@
     if (window.ACUM_FIG && !Object.values(window.FIGURAS).some(m => JSON.stringify([...m].sort()) === JSON.stringify([...window.ACUM_FIG.mask].sort())))
         presetsAcum[window.ACUM_FIG.nombre] = window.ACUM_FIG.mask;
     const selAcum = selectorForma($('sel-acum'), { presets: presetsAcum, inicial: (window.ACUM_FIG && window.ACUM_FIG.nombre) || 'Letra H', contador: $('cnt-acum') });
-    let modoDoce = 'libre';
-    $('cnt-doce').textContent = '12 libres';
+    let modoDoce = 'forma';   // por defecto el Bingo 12 lleva una forma; "Libre" queda como opción
+    $('cnt-doce').textContent = `${selDoce.chips()} chips`;
     $('doce-modo').addEventListener('click', e => {
         const b = e.target.closest('button'); if (!b) return;
         modoDoce = b.dataset.modo;

@@ -1365,6 +1365,9 @@ class Juego:
                     continue
                 gano, det = evaluar(numeros, bset, premio)
                 if gano:
+                    if premio['tipo'] == 'doce' and not premio.get('mask'):
+                        orden_bola = {n: k for k, n in enumerate(self.bolas)}
+                        det['celdas'] = sorted(det['celdas'], key=lambda i: orden_bola.get(numeros[i], 999))[:12]
                     patron = premio.get('figura') if premio['tipo'] in ('figura', 'doce') and premio.get('mask') else \
                         ('12 números' if premio['tipo'] == 'doce' else det.get('patron'))
                     ganador = {'usuario': usuario['usuario'], 'rango': rango, 'serial': carton['serial'],

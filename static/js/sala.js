@@ -539,9 +539,8 @@
             if (p.tipo === 'rapido') for (let k = 0; k < 4; k++) {
                 const [nombre, idxs] = PATRONES_RAPIDO[offRapido++ % PATRONES_RAPIDO.length];
                 pasos.push({ id: p.id, titulo: p.nombre, sub: nombre, mask: idxs, ms: 1500 });
-            } else if (p.tipo === 'doce' && !p.mask) for (let k = 0; k < 2; k++) {
-                const [nombre, idxs] = DOCE_EJEMPLOS[offDoce++ % DOCE_EJEMPLOS.length];
-                pasos.push({ id: p.id, titulo: p.nombre, sub: 'Ejemplo: ' + nombre, mask: idxs, ms: 1500 });
+            } else if (p.tipo === 'doce' && !p.mask) {
+                pasos.push({ id: p.id, titulo: p.nombre, sub: '12 números cualesquiera', mask: [0, 2, 4, 6, 8, 10, 14, 16, 18, 20, 22, 24], ms: 2500 });
             } else if (p.tipo === 'lleno') pasos.push({ id: p.id, titulo: p.nombre, sub: 'Los 24 números', mask: [...Array(25).keys()], ms: 1600 });
             else pasos.push({ id: p.id, titulo: p.nombre, sub: p.limite ? `${p.figura} · hasta la bola ${p.limite}` : p.figura,
                               mask: p.mask, ms: 2500 });
