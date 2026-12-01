@@ -36,7 +36,7 @@
     function pasosDe(p) {
         if (p.id === 'rapido') return PATRONES_RAPIDO.map(([nombre, idxs]) => ({ texto: nombre, celdas: idxs }));
         if (p.id === 'lleno') return [{ texto: 'Los 24 números', celdas: [...Array(25).keys()], rapido: true }];
-        if (p.id === 'doce' && !p.mask) return [{ texto: '12 números cualesquiera', azar: 12 }];
+        if (p.id === 'doce' && !p.mask) return [{ texto: '12 números cualesquiera', celdas: [0, 2, 4, 6, 8, 10, 14, 16, 18, 20, 22, 24] }];
         if (p.mask) return [{ texto: p.figura || '', celdas: p.mask }];
         return [{ texto: 'Figura por anunciar', celdas: [0, 4, 6, 8, 12, 16, 18, 20, 24] }];
     }
@@ -133,7 +133,7 @@
                 + `<span><b>${yo.minutos} min</b> para pagar</span>` + (yo.descuento ? `<span><b>${yo.descuento} %</b> de descuento</span>` : '')
                 + (yo.regalos ? `<span>${ico('trofeo')} <b>${yo.regalos}</b> cartón(es) de regalo</span>` : '')
                 + (yo.fiado_semana ? `<span>Fiado: <b>${yo.fiado_usado}/${yo.fiado_semana}</b> esta semana</span>` : '')
-                + `<a href="/perfil">Ver beneficios</a>`;
+                + `<a href="/rangos">Ver rangos y beneficios</a>`;
         }
     }
 
@@ -154,10 +154,11 @@
         $('sin-disp').textContent = 'No quedan cartones de este color por ahora.';
         $('grid').innerHTML = lista.slice(0, mostrar).map(c => {
             const est = c.mio ? 'mio' : c.estado;
-            const et = c.mio ? 'Tuyo · apartado'
+            const et = c.mio ? (c.estado === 'confirmado' ? 'Tuyo · confirmado' : c.estado === 'reportado' ? 'Tuyo · pago en revisión' : 'Tuyo · apartado')
                 : c.estado === 'reservado' ? `Apartado · se libera en <b data-vence="${c.serial}">${mmss(restante(c))}</b>`
-                : c.estado === 'reportado' ? 'Pago en revisión' : 'Apartar';
-            return `<button class="carton-venta est-${est} cat-${c.categoria}" data-serial="${escHTML(c.serial)}" type="button">
+                : c.estado === 'reportado' ? 'Pago en revisión' : c.estado === 'confirmado' ? 'Vendido' : 'Apartar';
+            return `<button class="carton-venta est-${est} cat-${c.categoria} ${c.dueno ? 'con-dueno' : ''}" data-serial="${escHTML(c.serial)}" type="button">
+                ${c.dueno ? `<span class="cv-dueno" title="Lo tiene @${escHTML(c.dueno)}">@${escHTML(c.dueno)}</span>` : ''}
                 <div class="cv-top"><span class="mont">CARTÓN</span><span class="cv-num mont">${escHTML(c.serial)}</span></div>
                 ${miniCartasHTML(CAT[c.serial] || [])}
                 <div class="cv-cta">${et}</div>
@@ -197,7 +198,9 @@
         const b = e.target.closest('.carton-venta');
         if (!b) return;
         const c = V.cartones.find(x => x.serial === b.dataset.serial);
-        if (c && c.mio) { abrirPago(); return; }
+        if (c && c.mio && c.estado === 'reservado') { abrirPago(); return; }
+        if (c && c.mio) { avisoToast(`El ${c.serial} ya es tuyo.`); return; }
+        if (c && c.estado === 'confirmado') { avisoToast(`El ${c.serial} ya está vendido${c.dueno ? ' a @' + c.dueno : ''}.`); return; }
         if (c && c.estado === 'reservado') { avisoToast(`El ${c.serial} está apartado. Si no lo pagan, se libera en ${mmss(restante(c))}.`); return; }
         if (c && c.estado === 'reportado') { avisoToast(`El ${c.serial} ya tiene un pago en revisión.`); return; }
         if (!window.LOGUEADO) { location.href = '/login?next=/comprar'; return; }

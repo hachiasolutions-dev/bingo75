@@ -161,8 +161,7 @@
         if (!window.LOGUEADO) return;
         document.querySelectorAll('#seg-modo [data-modo]').forEach(b => b.classList.toggle('on', b.dataset.modo === modoJuego));
         const bloq = enCanto();
-        $('modo-juego').classList.toggle('bloqueado', !!bloq);
-        $('modo-ayuda').innerHTML = AYUDA_MODO[modoJuego] + (bloq ? ` ${ico('candado')} Se cambia antes de que empiece el canto.` : ' Queda guardado para tus próximos cantos.');
+        $('modo-ayuda').innerHTML = AYUDA_MODO[modoJuego] + ' Queda guardado y puedes cambiarlo cuando quieras.';
         document.body.classList.toggle('modo-tablero', modoJuego === 'tablero');
         $('aviso-tablero').hidden = !(modoJuego === 'tablero' && modoCartas === 'jugando' && bloq);
     }
@@ -171,7 +170,6 @@
     if (window.LOGUEADO) {
         $('seg-modo').addEventListener('click', async e => {
             const b = e.target.closest('[data-modo]'); if (!b || b.dataset.modo === modoJuego) return;
-            if (enCanto()) { toast('El modo de juego solo se cambia antes de que empiece el canto.'); return; }
             const j = await postJSON('/api/modo', { modo: b.dataset.modo });
             if (!j.ok) { toast(j.mensaje || 'No se pudo cambiar'); return; }
             modoJuego = j.modo; pintarModo(); pintarCartones();
@@ -462,14 +460,13 @@
             const quienes = gan.map(gn => `@${escHTML(gn.usuario)} (${escHTML(gn.serial)})`).join(', ');
             let estado = 'Pendiente';
             if (x.estado === 'cerrado') estado = ico('trofeo') + ' ' + quienes;
-            else if (x.estado === 'ganado') estado = `${ico('trofeo')} ${quienes} · empates hasta la próxima bola`;
+            else if (x.estado === 'ganado') estado = `${ico('trofeo')} ${quienes}`;
             else if (S.estado === 'jugando') estado = 'En juego';
             else if (S.estado === 'pausa') estado = 'En pausa';
             const nombre = x.figura && x.mask ? `${x.nombre} · ${x.figura}` : x.nombre;
             const cls = gan.length ? 'ganado' : (activo ? 'actual' : '');
             return `<div class="premio-item ${cls}"><div class="num">${i + 1}</div><div><div class="t">${escHTML(nombre)}</div><div class="s">${estado}</div></div>${x.monto ? `<span class="monto">${bs(x.monto)}</span>` : ''}</div>`;
         }).join('');
-        $('modo-premios').textContent = S.modo_premios === 'fijo' ? 'Premios con monto fijo' : 'Premios según lo vendido';
 
         proximaAt = S.proxima_en != null ? Date.now() + S.proxima_en * 1000 : null;
         verifAt = S.verificando_en != null ? Date.now() + S.verificando_en * 1000 : null;
@@ -714,13 +711,26 @@
     }
     $('gs-cerrar').addEventListener('click', cerrarShow);
 
+    // ---------- Aviso en pantalla al llegar a 25, 35, 50 y 60 bolas ----------
+    const HITOS = { 25: '¡VAMOS POR LA BOLA 25!', 35: '¡35 BOLAS! ¿YA ESTÁS A PIQUE?', 50: '¡50 BOLAS! SE VIENE EL CARTÓN LLENO', 60: '¡60 BOLAS! RECTA FINAL' };
+    let timerHito = null;
+    function avisoHito(n) {
+        if (!HITOS[n]) return;
+        let h = $('hito');
+        if (!h) { h = document.createElement('div'); h.id = 'hito'; document.body.appendChild(h); }
+        h.innerHTML = `<div class="hito-bola"><b>${n}</b><small>BOLAS</small></div><div class="hito-txt">${HITOS[n]}</div>`;
+        h.classList.remove('on'); void h.offsetWidth; h.classList.add('on');
+        clearTimeout(timerHito);
+        timerHito = setTimeout(() => h.classList.remove('on'), 3100);
+    }
+
     // ---------- Eventos en vivo ----------
     const NOMBRE_PREMIO = id => (S.premios.find(p => p.id === id) || {}).nombre || id;
     function procesarEventos() {
         const nuevos = S.eventos.filter(e => e.id > ultimoEvento);
         for (const e of nuevos) {
             if (e.partida_id !== S.partida_id) continue;
-            if (e.tipo === 'bola') { bolon(e.numero); hablar(String(e.numero)); }
+            if (e.tipo === 'bola') { bolon(e.numero); hablar(String(e.numero)); avisoHito(S.bolas.indexOf(e.numero) + 1); }
             else if (e.tipo === 'ganador') {
                 if (e.usuario !== window.ALIAS) toast(`@${e.usuario} cantó BINGO (${NOMBRE_PREMIO(e.premio)}). Verificando…`);
             }

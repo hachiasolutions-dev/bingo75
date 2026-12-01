@@ -1,0 +1,58 @@
+{% extends 'base.html' %}
+{% block titulo %}Rangos y beneficios · {{ nombre_sitio }}{% endblock %}
+{% from '_iconos.html' import icono, insignia %}
+{% block contenido %}
+<main class="contenedor">
+    <section class="panel panel-oro">
+        <div class="etiqueta-chica">MIENTRAS MÁS JUEGAS, MÁS GANAS</div>
+        <h1 class="mont" style="margin:4px 0 6px">RANGOS Y BENEFICIOS</h1>
+        <p class="sub" style="margin:0">Sumas puntos cada vez que juegas. Al llegar a cada rango desbloqueas beneficios: más cartones apartados, más tiempo para pagar, cartones de regalo, descuentos y fiado.</p>
+        {% if info %}
+        <div class="mi-rango-venta" style="margin:14px 0 0">
+            <span>Tu rango {{ insignia(info.rango, info.nombre) }}</span><span><b>{{ info.puntos }}</b> puntos</span>
+            {% if info.siguiente %}<span>Te faltan <b>{{ info.meta_siguiente - info.puntos }}</b> para {{ info.siguiente_nombre }}</span>{% endif %}
+        </div>
+        {% endif %}
+    </section>
+
+    <div class="rangos-pagina">
+        {% for r in rangos %}
+        {% set b = conf.beneficios[r] %}
+        <section class="panel rango-tarjeta r-{{ r }} {{ 'mio' if info and info.rango == r }}">
+            {% if info and info.rango == r %}<span class="tu-rango">TU RANGO</span>{% endif %}
+            <div class="rc-medalla2">{{ insignia(r, '', 76) }}</div>
+            <h2 class="mont">{{ nombre_rango[r]|upper }}</h2>
+            <div class="desde">{{ 'Al registrarte' if r == 'bronce' else 'Desde ' ~ conf.umbrales[r] ~ ' puntos' }}</div>
+            <ul>
+                <li><span>Cartones apartados a la vez</span><b>{{ b.apartar }}</b></li>
+                <li><span>Tiempo para pagar</span><b>{{ b.minutos }} min</b></li>
+                <li><span>Cartones de regalo al mes</span><b>{{ b.regalos or '—' }}</b></li>
+                <li><span>Descuento</span><b>{{ b.descuento ~ ' %' if b.descuento else '—' }}</b></li>
+                <li><span>Fiado por semana</span><b>{{ b.fiado ~ ' cartón(es)' if b.fiado else '—' }}</b></li>
+                <li><span>Prioridad al cobrar premios</span><b>{{ {'bronce': 'Normal', 'plata': 'Alta', 'oro': 'Muy alta', 'platino': 'Primero'}[r] }}</b></li>
+            </ul>
+        </section>
+        {% endfor %}
+    </div>
+
+    <section class="panel" style="margin-top:18px">
+        <h2>¿CÓMO SE GANAN PUNTOS?</h2>
+        <table class="tabla tabla-pts">
+            <tr><td>Cada cartón pagado</td><td>+{{ conf.puntos.carton }}</td></tr>
+            <tr><td>Cada canto que juegas</td><td>+{{ conf.puntos.canto }}</td></tr>
+            <tr><td>Jugar {{ conf.semana_cantos }} cantos en la misma semana</td><td>+{{ conf.puntos.semana3 }}</td></tr>
+            <tr><td>Cada bingo que ganas</td><td>+{{ conf.puntos.bingo }}</td></tr>
+            <tr><td>Pagar en los primeros {{ conf.pago_rapido_min }} minutos después de apartar</td><td>+{{ conf.puntos.pago_rapido }}</td></tr>
+            <tr><td>Jugar todas las semanas del mes</td><td>+{{ conf.puntos.racha }}</td></tr>
+            <tr><td>Invitar a un amigo que compre su primer cartón (para los dos)</td><td>+{{ conf.puntos.referido }}</td></tr>
+            <tr><td>Responder una encuesta</td><td>+{{ conf.puntos.encuesta }}</td></tr>
+            <tr><td>Guardar tu pago móvil para premios</td><td>+{{ conf.puntos.perfil }}</td></tr>
+            <tr class="neg"><td>{{ conf.inactividad_dias }} días sin jugar</td><td>{{ conf.puntos.inactividad }}</td></tr>
+            <tr class="neg"><td>Cada día de fiado vencido</td><td>{{ conf.puntos.fiado_dia }}</td></tr>
+            <tr class="neg"><td>Pago falso (y una advertencia)</td><td>{{ conf.puntos.fraude }}</td></tr>
+        </table>
+        <p class="sub" style="margin:12px 0 0">Los cartones de regalo se entregan el día 1 de cada mes según tu rango y vencen a fin de mes. El descuento no se suma a las promociones: se te aplica lo que más te convenga.</p>
+        {% if not usuario %}<div class="fila-btns" style="margin-top:14px"><a class="btn btn-oro" href="{{ url_for('registro') }}">Crear mi cuenta</a></div>{% endif %}
+    </section>
+</main>
+{% endblock %}

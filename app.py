@@ -1789,12 +1789,10 @@ MODOS_JUEGO = ('auto', 'cartas', 'tablero')
 @app.route('/api/modo', methods=['POST'])
 @login_requerido
 def api_modo():
-    """Modo de juego del jugador (se guarda en su cuenta). Solo se cambia antes de que empiece el canto."""
+    """Modo de juego del jugador (se guarda en su cuenta y se puede cambiar cuando quiera, incluso en pleno canto)."""
     modo = str((request.get_json(silent=True) or {}).get('modo') or '')
     if modo not in MODOS_JUEGO:
         return jsonify({'ok': False, 'mensaje': 'Modo no válido'}), 400
-    if juego.estado in ('jugando', 'pausa') and modo != g.usuario['modo_juego']:
-        return jsonify({'ok': False, 'mensaje': 'El modo de juego solo se cambia antes de que empiece el canto.'})
     db().execute("UPDATE usuarios SET modo_juego = ? WHERE id = ?", (modo, g.usuario['id']))
     db().commit()
     return jsonify({'ok': True, 'modo': modo, 'mensaje': 'Modo de juego guardado'})
@@ -1889,6 +1887,13 @@ def api_bingo():
 # ----------------------------------------------------------------------------
 # Historial de bingos
 # ----------------------------------------------------------------------------
+@app.route('/rangos')
+def rangos():
+    c = db()
+    return render_template('rangos.html', conf=conf_rangos(c), rangos=RANGOS,
+                           info=info_rango(c, g.usuario) if g.usuario else None)
+
+
 @app.route('/historial')
 def historial():
     return render_template('historial.html')
@@ -1993,13 +1998,15 @@ def api_venta():
     res = publico_venta(c)
     uid = g.usuario['id'] if g.usuario else None
     ahora_ts = time.time()
+    # Todos los cartones vigentes; los que tienen dueño (apartados, en pago o vendidos) muestran su nick
     res['cartones'] = [
         {'serial': f['serial'], 'estado': f['estado'], 'mio': uid is not None and f['usuario_id'] == uid,
-         'categoria': f['categoria'],
+         'categoria': f['categoria'], 'dueno': f['usuario'],
          'vence_en': max(0, round(f['reservado_hasta'] - ahora_ts)) if f['reservado_hasta'] else None}
-        for f in c.execute("SELECT serial, estado, usuario_id, reservado_hasta, categoria FROM cartones "
-                           "WHERE estado NOT IN ('confirmado', 'jugado') AND (categoria != 'roja' OR usuario_id = ?) "
-                           "ORDER BY serial", (uid or -1,))]
+        for f in c.execute("SELECT c.serial, c.estado, c.usuario_id, c.reservado_hasta, c.categoria, u.usuario FROM cartones c "
+                           "LEFT JOIN usuarios u ON u.id = c.usuario_id "
+                           "WHERE c.estado != 'jugado' AND (c.categoria != 'roja' OR c.usuario_id = ?) "
+                           "ORDER BY c.serial", (uid or -1,))]
     res['semana_azul'] = cfg('azul_semana', c)
     mias = [x for x in res['cartones'] if x['mio'] and x['estado'] == 'reservado']
     res['mi_seleccion'] = mias
