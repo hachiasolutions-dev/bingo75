@@ -1,42 +1,61 @@
 // Compra de cartones en vivo:
-//  - las cartas de los cartones (catálogo) se descargan una vez;
+//  - las cartas de los cartones (catálogo) se descargan una vez (y otra vez cuando se renuevan las Azules);
 //  - el estado (libre / apartado / en pago) llega liviano y se actualiza al instante por la conexión en vivo.
 (() => {
     const $ = id => document.getElementById(id);
     let V = null;                 // estado de la venta
-    let CAT = {};                 // serial -> cartas
+    let CAT = {}, semanaCat = null;
     let mostrar = 24;
     let venceAt = null;
     let ventaVersion = null;
     let verApartados = leerLS('b75:ver-apartados', true);
-    let cat = leerLS('b75:cat', 'plata');
-    const CAT_DESC = { plata: 'Clásico', oro: 'Edición dorada', bronce: 'Al azar', platino: 'Arma el tuyo' };
-    const PROPIAS = ['bronce', 'platino'];
-    const base = Date.now();
+    let cat = leerLS('b75:color', 'amarilla');
+    const CAT_DESC = { amarilla: 'Fijas', azul: 'Nuevas cada lunes', roja: 'Arma la tuya' };
+    const PROPIAS = ['roja'];
+    const EJEMPLO = { rapido: [0, 1, 2, 3, 4], doce: [0, 2, 4, 6, 8, 10, 14, 16, 18, 20, 22, 24], lleno: [...Array(25).keys()] };
 
     async function cargarCatalogo() {
         const j = await (await fetch('/api/venta/catalogo')).json();
         CAT = j.cartones || {};
+        semanaCat = j.semana;
     }
     async function cargar() {
         V = await (await fetch('/api/venta')).json();
         V.recibido = Date.now();
-        if (V.cartones.some(c => !CAT[c.serial])) await cargarCatalogo();   // se generaron cartones nuevos
+        if (V.semana_azul !== semanaCat || V.cartones.some(c => !CAT[c.serial])) await cargarCatalogo();
         pintar();
+    }
+
+    // ---------- Premios del próximo canto ----------
+    let firmaPremios = '';
+    function pintarPremios() {
+        const lista = (V.premios || []).filter(p => p.monto > 0 || p.id !== 'acumulado');
+        $('premios-venta').hidden = !lista.length;
+        const firma = lista.map(p => p.id + (p.figura || '')).join('|');
+        $('pv-modo').innerHTML = V.modo_premios === 'fijo' ? 'Montos fijos' : '<span class="vivo"></span> Crecen con cada cartón vendido';
+        if (firma !== firmaPremios) {
+            firmaPremios = firma;
+            $('premios-strip').innerHTML = lista.map((p, k) => `<div class="ps-item ${p.id === 'acumulado' ? 'acumulado' : ''}" style="--k:${k}" data-p="${p.id}">
+                <div class="ps-nombre">${escHTML(p.nombre)}</div>
+                ${miniHTML(p.mask || EJEMPLO[p.id] || [])}
+                <div class="ps-fig">${escHTML(p.figura && p.figura !== 'Libre' ? p.figura : p.id === 'rapido' ? 'Líneas, esquinas o cruz' : p.id === 'doce' ? 'Cualquier 12 números' : p.id === 'lleno' ? 'Los 24 números' : '')}</div>
+                <div class="ps-monto" data-valor="0">${bs(0)}</div></div>`).join('');
+        }
+        lista.forEach(p => { const el = document.querySelector(`.ps-item[data-p="${p.id}"] .ps-monto`); if (el) contarHasta(el, Math.round(p.monto || 0)); });
     }
 
     function pintarCats() {
         const activas = Object.entries(V.categorias).filter(([, x]) => x.activa);
         if (!activas.some(([k]) => k === cat) && activas.length) cat = activas[0][0];
-        $('cats').innerHTML = ['plata', 'oro', 'bronce', 'platino'].filter(k => V.categorias[k] && V.categorias[k].activa).map(k => {
+        $('cats').innerHTML = ['amarilla', 'azul', 'roja'].filter(k => V.categorias[k] && V.categorias[k].activa).map(k => {
             const x = V.categorias[k];
             const libres = PROPIAS.includes(k) ? '∞' : V.cartones.filter(c => c.categoria === k && c.estado === 'disponible').length;
             return `<button type="button" class="cat-tab cat-${k} ${k === cat ? 'on' : ''}" data-cat="${k}">
                 <span class="ct-sello"></span><span class="ct-txt"><b>${x.nombre}</b><small>${CAT_DESC[k]}</small></span>
                 <span class="ct-n">${libres}</span></button>`;
         }).join('');
-        $('bronce-gen').hidden = cat !== 'bronce';
-        $('platino-ed').hidden = cat !== 'platino';
+        $('roja-ed').hidden = cat !== 'roja';
+        $('nota-azul').hidden = cat !== 'azul';
         const propia = PROPIAS.includes(cat);
         $('titulo-grid').textContent = propia ? 'TUS CARTONES APARTADOS' : 'CARTONES DISPONIBLES';
         $('leyenda-venta').hidden = propia;
@@ -58,31 +77,42 @@
             const falta = Math.max(0, m.objetivo - m.vendidos);
             $('meta-falta').textContent = falta ? `¡Faltan ${falta} para empezar el canto!` : '¡Meta cumplida! Empieza el canto';
         }
+        $('nota-canto').hidden = !V.en_canto;
+        const yo = V.yo;
+        $('mi-rango').hidden = !yo;
+        if (yo) {
+            $('mi-rango').innerHTML = `<span>Tu rango ${insignia(yo.rango)}</span><span>Apartas hasta <b>${yo.apartar}</b> a la vez</span>`
+                + `<span><b>${yo.minutos} min</b> para pagar</span>` + (yo.descuento ? `<span><b>${yo.descuento} %</b> de descuento</span>` : '')
+                + (yo.regalos ? `<span>${ico('trofeo')} <b>${yo.regalos}</b> cartón(es) de regalo</span>` : '')
+                + (yo.fiado_semana ? `<span>Fiado: <b>${yo.fiado_usado}/${yo.fiado_semana}</b> esta semana</span>` : '')
+                + `<a href="/perfil">Ver beneficios</a>`;
+        }
     }
 
     const restante = c => c.vence_en == null ? null : Math.max(0, c.vence_en - (Date.now() - V.recibido) / 1000);
 
     function pintar() {
-        if (!V) return;   // todavía no cargó el estado de la venta
+        if (!V) return;
+        pintarPremios();
         pintarCats();
         pintarCabecera();
-        pintarPlatino();
-        const filtro = $('buscar').value.trim();
+        pintarRoja();
+        const filtro = $('buscar').value.trim().toUpperCase();
         const deCat = V.cartones.filter(c => c.categoria === cat);
         const libres = deCat.filter(c => c.estado === 'disponible').length;
         const lista = deCat.filter(c => (!filtro || c.serial.includes(filtro)) && (verApartados || c.estado === 'disponible' || c.mio));
         $('cnt-disp').textContent = PROPIAS.includes(cat) ? '' : `(${libres} libres)`;
         $('sin-disp').hidden = lista.length > 0 || PROPIAS.includes(cat);
-        $('sin-disp').textContent = 'No quedan cartones de esta categoría por ahora.';
+        $('sin-disp').textContent = 'No quedan cartones de este color por ahora.';
         $('grid').innerHTML = lista.slice(0, mostrar).map(c => {
             const est = c.mio ? 'mio' : c.estado;
-            const etiqueta = c.mio ? 'Tuyo · apartado'
+            const et = c.mio ? 'Tuyo · apartado'
                 : c.estado === 'reservado' ? `Apartado · se libera en <b data-vence="${c.serial}">${mmss(restante(c))}</b>`
                 : c.estado === 'reportado' ? 'Pago en revisión' : 'Apartar';
             return `<button class="carton-venta est-${est} cat-${c.categoria}" data-serial="${escHTML(c.serial)}" type="button">
-                <div class="cv-top"><span class="mont">CARTÓN</span><span class="cv-num mont">#${escHTML(c.serial)}</span></div>
+                <div class="cv-top"><span class="mont">CARTÓN</span><span class="cv-num mont">${escHTML(c.serial)}</span></div>
                 ${miniCartasHTML(CAT[c.serial] || [])}
-                <div class="cv-cta">${etiqueta}</div>
+                <div class="cv-cta">${et}</div>
             </button>`;
         }).join('');
         $('ver-mas').hidden = lista.length <= mostrar;
@@ -92,7 +122,7 @@
         if (sel.length) {
             $('sel-cant').textContent = sel.length;
             $('sel-total').textContent = bs(V.total);
-            $('sel-promos').innerHTML = (V.promos_aplicadas || []).length ? ico('regalo') + ' ' + V.promos_aplicadas.map(escHTML).join(' + ') : sel.map(s => '#' + escHTML(s.serial)).join(' ');
+            $('sel-promos').innerHTML = (V.promos_aplicadas || []).length ? ico('regalo') + ' ' + V.promos_aplicadas.map(escHTML).join(' + ') : sel.map(s => escHTML(s.serial)).join(' ');
             venceAt = Date.now() + Math.min(...sel.map(s => restante(s))) * 1000;
         } else venceAt = null;
     }
@@ -110,40 +140,36 @@
         if (s <= 0) { venceAt = null; avisoToast('Tu reserva venció, los cartones se liberaron.'); cargar(); }
     }, 500);
 
+    function bloqueo() {
+        if (V && V.yo && V.yo.vetado) return 'Tu cuenta está suspendida. Comunícate con el administrador.';
+        if (V && V.yo && V.yo.bloqueado) return 'Tienes un fiado vencido. Págalo para volver a jugar.';
+        return null;
+    }
     $('grid').addEventListener('click', async e => {
         const b = e.target.closest('.carton-venta');
         if (!b) return;
         const c = V.cartones.find(x => x.serial === b.dataset.serial);
         if (c && c.mio) { abrirPago(); return; }
-        if (c && c.estado === 'reservado') { avisoToast(`El #${c.serial} está apartado. Si no lo pagan, se libera en ${mmss(restante(c))}.`); return; }
-        if (c && c.estado === 'reportado') { avisoToast(`El #${c.serial} ya tiene un pago en revisión.`); return; }
+        if (c && c.estado === 'reservado') { avisoToast(`El ${c.serial} está apartado. Si no lo pagan, se libera en ${mmss(restante(c))}.`); return; }
+        if (c && c.estado === 'reportado') { avisoToast(`El ${c.serial} ya tiene un pago en revisión.`); return; }
         if (!window.LOGUEADO) { location.href = '/login?next=/comprar'; return; }
+        if (bloqueo()) { avisoToast(bloqueo()); return; }
         b.disabled = true;
         b.classList.add('apartando');
         const j = await postJSON('/api/venta/reservar', { serial: b.dataset.serial });
-        avisoToast(j.ok ? `Cartón #${b.dataset.serial} apartado` : (j.mensaje || 'No se pudo apartar'));
+        avisoToast(j.ok ? `Cartón ${b.dataset.serial} apartado` : (j.mensaje || 'No se pudo apartar'));
         cargar();
     });
     $('cats').addEventListener('click', e => {
         const b = e.target.closest('[data-cat]'); if (!b) return;
-        cat = b.dataset.cat; guardarLS('b75:cat', cat); mostrar = 24; pintar();
-    });
-    $('btn-bronce').addEventListener('click', async () => {
-        if (!window.LOGUEADO) { location.href = '/login?next=/comprar'; return; }
-        const b = $('btn-bronce'); b.disabled = true;
-        const j = await postJSON('/api/venta/bronce');
-        b.disabled = false;
-        if (!j.ok) { avisoToast(j.mensaje || 'No se pudo generar'); return; }
-        CAT[j.serial] = j.cartas;
-        avisoToast(`Cartón Bronce #${j.serial} generado y apartado para ti`);
-        cargar();
+        cat = b.dataset.cat; guardarLS('b75:color', cat); mostrar = 24; pintar();
     });
 
-    // ---------- Platino: el cliente arma su cartón ----------
-    const PL_KEY = 'b75:platino';
+    // ---------- Roja: el cliente arma su cartón ----------
+    const PL_KEY = 'b75:roja';
     let PL = leerLS(PL_KEY, null);
     let plSel = null;          // casilla que se está eligiendo {c, i}
-    let DIS = [];              // diseños guardados
+    let DIS = [], disenoId = null;
     const vacia = () => Array.from({ length: 25 }, (_, i) => i === 12 ? 0 : null);
     const faltanEn = carta => carta.filter((x, i) => i !== 12 && !x).length;
     function plAjustar() {
@@ -153,8 +179,8 @@
         while (PL.length < n) PL.push(vacia());
     }
     function plGuardar() { guardarLS(PL_KEY, PL); }
-    function pintarPlatino() {
-        if (!V || cat !== 'platino') return;
+    function pintarRoja() {
+        if (!V || cat !== 'roja') return;
         plAjustar();
         $('pl-cartas').innerHTML = PL.map((carta, c) => {
             const f = faltanEn(carta);
@@ -168,8 +194,9 @@
         const total = PL.reduce((a, x) => a + faltanEn(x), 0);
         $('pl-estado').textContent = total ? `Faltan ${total} números` : 'Cartón completo';
         $('pl-apartar').disabled = total > 0;
+        $('pl-guardar-dis').disabled = total > 0;
+        $('pl-guardar-dis').textContent = disenoId ? 'Guardar cambios' : 'Guardar diseño';
     }
-    // orden para avanzar: columna por columna (B, I, N, G, O), de arriba abajo
     const ORDEN = [].concat(...[0, 1, 2, 3, 4].map(col => [0, 1, 2, 3, 4].map(r => r * 5 + col))).filter(i => i !== 12);
     function abrirPicker(c, i) {
         plSel = { c, i };
@@ -179,9 +206,9 @@
         $('pl-picker-nums').innerHTML = Array.from({ length: 15 }, (_, k) => col * 15 + 1 + k).map(n =>
             `<button type="button" data-n="${n}" class="${carta[i] === n ? 'on' : ''}" ${usados.has(n) ? 'disabled' : ''}>${n}</button>`).join('');
         $('pl-picker').classList.add('on');
-        pintarPlatino();
+        pintarRoja();
     }
-    function cerrarPicker() { plSel = null; $('pl-picker').classList.remove('on'); pintarPlatino(); }
+    function cerrarPicker() { plSel = null; $('pl-picker').classList.remove('on'); pintarRoja(); }
     $('pl-cartas').addEventListener('click', e => {
         const b = e.target.closest('[data-i]'); if (b) abrirPicker(Number(b.dataset.c), Number(b.dataset.i));
     });
@@ -202,45 +229,59 @@
                 carta[i] = libres.splice(Math.floor(Math.random() * libres.length), 1)[0];
             });
         }));
-        plGuardar(); pintarPlatino();
+        plGuardar(); pintarRoja();
     });
     $('pl-limpiar').addEventListener('click', () => {
         if (!confirm('¿Borrar todos los números de tu cartón?')) return;
-        PL = null; plAjustar(); plGuardar(); $('pl-disenos').value = ''; $('pl-borrar-dis').hidden = true; pintarPlatino();
+        PL = null; disenoId = null; plAjustar(); plGuardar(); $('pl-disenos').value = ''; $('pl-borrar-dis').hidden = true; pintarRoja();
     });
     async function cargarDisenos() {
         if (!window.LOGUEADO) return;
-        const j = await (await fetch('/api/platino/disenos')).json();
+        const j = await (await fetch('/api/disenos')).json();
         pintarDisenos(j.disenos || []);
     }
     function pintarDisenos(lista) {
         DIS = lista;
         $('pl-disenos').innerHTML = `<option value="">${DIS.length ? 'Mis diseños guardados' : 'Aún no tienes diseños guardados'}</option>` +
-            DIS.map(d => `<option value="${d.id}">${escHTML(d.nombre)}</option>`).join('');
-        $('pl-borrar-dis').hidden = true;
+            DIS.map(d => `<option value="${d.id}" ${d.id === disenoId ? 'selected' : ''}>${escHTML(d.nombre)}</option>`).join('');
+        $('pl-borrar-dis').hidden = !disenoId;
     }
     $('pl-disenos').addEventListener('change', () => {
         const d = DIS.find(x => String(x.id) === $('pl-disenos').value);
+        disenoId = d ? d.id : null;
         $('pl-borrar-dis').hidden = !d;
-        if (!d) return;
-        PL = JSON.parse(JSON.stringify(d.cartas)); plAjustar(); plGuardar(); pintarPlatino();
-        avisoToast(`Cargaste "${d.nombre}"`);
+        if (!d) { pintarRoja(); return; }
+        PL = JSON.parse(JSON.stringify(d.cartas)); plAjustar(); plGuardar(); pintarRoja();
+        avisoToast(`Cargaste "${d.nombre}". Puedes jugarlo o cambiar números y guardar los cambios.`);
     });
     $('pl-borrar-dis').addEventListener('click', async () => {
-        const d = DIS.find(x => String(x.id) === $('pl-disenos').value); if (!d) return;
+        const d = DIS.find(x => x.id === disenoId); if (!d) return;
         if (!confirm(`¿Borrar el diseño "${d.nombre}"? Tu cartón actual no cambia.`)) return;
-        const j = await postJSON('/api/platino/disenos', { accion: 'borrar', id: d.id });
-        pintarDisenos(j.disenos || []);
+        disenoId = null;
+        const j = await postJSON('/api/disenos', { accion: 'borrar', id: d.id });
+        pintarDisenos(j.disenos || []); pintarRoja();
+    });
+    $('pl-guardar-dis').addEventListener('click', async () => {
+        if (!window.LOGUEADO) { location.href = '/login?next=/comprar'; return; }
+        let nombre = '';
+        if (!disenoId) { nombre = prompt('Nombre del diseño:', 'Mi diseño'); if (nombre === null) return; }
+        const j = await postJSON('/api/disenos', { accion: 'guardar', id: disenoId, nombre, cartas: PL.map(x => x.map(n => n || 0)) });
+        avisoToast(j.mensaje || (j.ok ? 'Guardado' : 'No se pudo guardar'));
+        if (j.ok) {
+            if (!disenoId) { const d = j.disenos[j.disenos.length - 1]; disenoId = d ? d.id : null; }
+            pintarDisenos(j.disenos || []); pintarRoja();
+        }
     });
     $('pl-apartar').addEventListener('click', async () => {
         if (!window.LOGUEADO) { location.href = '/login?next=/comprar'; return; }
+        if (bloqueo()) { avisoToast(bloqueo()); return; }
         const b = $('pl-apartar'); b.disabled = true;
-        const j = await postJSON('/api/venta/platino', { cartas: PL.map(x => x.map(n => n || 0)), guardar: $('pl-guardar').checked });
+        const j = await postJSON('/api/venta/roja', { cartas: PL.map(x => x.map(n => n || 0)), guardar: $('pl-guardar').checked, diseno_id: disenoId });
         b.disabled = false;
         if (!j.ok) { avisoToast(j.mensaje || 'No se pudo apartar'); return; }
         CAT[j.serial] = j.cartas;
-        avisoToast(`Cartón Platino #${j.serial} apartado para ti` + (j.guardado ? ' · diseño guardado' : ''));
-        PL = null; plAjustar(); plGuardar();
+        const g = { nuevo: ' · diseño guardado', actualizado: ' · diseño actualizado', lleno: ' · ya tienes 20 diseños' }[j.guardado] || '';
+        avisoToast(`Cartón Rojo ${j.serial} apartado para ti` + g);
         cargarDisenos();
         cargar();
     });
@@ -256,11 +297,10 @@
         caja.hidden = !e;
         if (!e) return;
         const votado = !!e.mi_voto;
-        caja.innerHTML = `<div class="etiqueta-chica">ENCUESTA</div><h2 class="enc-preg">${escHTML(e.pregunta)}</h2>
+        caja.innerHTML = `<div class="etiqueta-chica">ENCUESTA · +${e.puntos} PUNTOS POR RESPONDER</div><h2 class="enc-preg">${escHTML(e.pregunta)}</h2>
             <div class="enc-ops">${e.opciones.map(o => {
                 const n = votado ? (e.votos[o.id] || 0) : 0, pct = votado && e.total ? Math.round(n / e.total * 100) : 0;
-                return `<button type="button" class="enc-op ${o.cat ? 'cat-' + o.cat : ''} ${e.mi_voto === o.id ? 'mio' : ''}" data-op="${escHTML(o.id)}" ${votado ? 'disabled' : ''}>
-                    ${o.cat ? `<span class="enc-muestra">${miniCartasHTML([[5,22,33,52,64,9,17,41,49,70,2,28,0,55,66,13,19,38,58,73,11,26,44,60,61]])}</span>` : ''}
+                return `<button type="button" class="enc-op ${e.mi_voto === o.id ? 'mio' : ''}" data-op="${escHTML(o.id)}" ${votado ? 'disabled' : ''}>
                     <span class="enc-txt">${escHTML(o.texto)}</span>
                     ${votado ? `<span class="enc-barra"><i style="width:${pct}%"></i></span><span class="enc-pct">${pct} % · ${n} voto${n === 1 ? '' : 's'}</span>` : '<span class="enc-votar">Votar</span>'}
                 </button>`;
@@ -272,6 +312,7 @@
         if (!window.LOGUEADO) { location.href = '/login?next=/comprar'; return; }
         const j = await postJSON('/api/encuesta/votar', { opcion: b.dataset.op });
         if (!j.ok) { avisoToast(j.mensaje); return; }
+        avisoToast(`¡Gracias! Ganaste +${j.encuesta.puntos} puntos`);
         pintarEncuesta(j.encuesta);
     });
 
@@ -281,21 +322,57 @@
     $('ver-apartados').addEventListener('change', e => { verApartados = e.target.checked; guardarLS('b75:ver-apartados', verApartados); pintar(); });
     $('sel-promos').addEventListener('click', () => abrirPago());
 
-    // ---------- Pago ----------
+    // ---------- Pago: pagar (con regalos y descuento) o fiar ----------
+    let modoPago = 'pago', regalos = 0;
     function abrirPago() {
+        const yo = V.yo || {};
+        regalos = Math.min(regalos, yo.regalos || 0, V.mi_seleccion.length);
         const pm = V.pago_movil;
-        $('pago-monto').textContent = bs(V.total);
         $('datos-pm').innerHTML = pm ? [
             ['Banco', pm.banco], ['Teléfono', pm.telefono], ['Cédula / RIF', pm.cedula], ['Titular', pm.titular],
         ].map(([k, v]) => `<div class="dpm"><span>${k}</span><b>${escHTML(v)}</b><button type="button" class="copiar" data-v="${escHTML(v)}">Copiar</button></div>`).join('')
-            + `<div class="dpm sel-lista"><span>Cartones</span><b>${V.mi_seleccion.map(s => `<span class="chip-sel cat-${s.categoria}">#${escHTML(s.serial)} <a href="#" data-soltar="${escHTML(s.serial)}" title="Quitar">×</a></span>`).join(' ')}</b></div>`
             : '<p class="sub">El pago móvil no está configurado todavía.</p>';
-        $('pago-msg').textContent = '';
+        $('sel-pago').innerHTML = `<div class="dpm sel-lista"><span>Cartones</span><b>${V.mi_seleccion.map(s => `<span class="chip-sel cat-${s.categoria}">${escHTML(s.serial)} <a href="#" data-soltar="${escHTML(s.serial)}" title="Quitar">×</a></span>`).join(' ')}</b></div>`;
+        const puedeFiar = yo.fiado_semana > 0 && !V.fiado_pausado;
+        $('tab-fiar').disabled = !puedeFiar;
+        $('tab-fiar').title = V.fiado_pausado ? 'El fiado está pausado por ahora' : (yo.fiado_semana ? '' : 'Disponible desde el rango Plata');
+        if (!puedeFiar) modoPago = 'pago';
+        $('fiar-dias').textContent = V.fiado_dias || 3;
+        $('fiar-cupo').textContent = yo.fiado_semana ? `Puedes fiar ${yo.fiado_semana} cartón(es) por semana. Esta semana llevas ${yo.fiado_usado}.` : '';
+        $('fiar-monto').textContent = bs(V.mi_seleccion.length * V.precio);
+        $('pago-msg').textContent = ''; $('fiar-msg').textContent = '';
+        pintarModo();
+        cotizar();
         $('modal-pago').classList.add('on');
     }
+    function pintarModo() {
+        document.querySelectorAll('#pago-tabs [data-modo]').forEach(b => b.classList.toggle('on', b.dataset.modo === modoPago));
+        $('modo-pago').hidden = modoPago !== 'pago';
+        $('modo-fiar').hidden = modoPago !== 'fiar';
+        const yo = V.yo || {};
+        $('regalo-sel').hidden = !yo.regalos;
+        $('reg-disp').textContent = yo.regalos || 0;
+        $('reg-n').textContent = regalos;
+    }
+    async function cotizar() {
+        const q = await postJSON('/api/venta/cotizar', { regalos });
+        if (!q.ok) return;
+        $('pago-monto').textContent = bs(q.total);
+        $('pago-aplicado').textContent = q.aplicado ? 'Se aplicó: ' + q.aplicado : '';
+        const gratis = q.total <= 0;
+        $('pago-datos').hidden = gratis;
+        $('campos-pago').hidden = gratis;
+        $('btn-reportar').textContent = gratis ? 'USAR MIS REGALOS' : 'REPORTAR PAGO';
+    }
+    $('pago-tabs').addEventListener('click', e => {
+        const b = e.target.closest('[data-modo]'); if (!b || b.disabled) return;
+        modoPago = b.dataset.modo; pintarModo();
+    });
+    $('reg-mas').addEventListener('click', () => { regalos = Math.min(regalos + 1, (V.yo || {}).regalos || 0, V.mi_seleccion.length); pintarModo(); cotizar(); });
+    $('reg-menos').addEventListener('click', () => { regalos = Math.max(0, regalos - 1); pintarModo(); cotizar(); });
     $('btn-pagar').addEventListener('click', abrirPago);
-    $('pago-cancelar').addEventListener('click', () => $('modal-pago').classList.remove('on'));
-    $('datos-pm').addEventListener('click', async e => {
+    document.querySelectorAll('#modal-pago [data-cerrar]').forEach(b => b.addEventListener('click', () => $('modal-pago').classList.remove('on')));
+    $('modal-pago').addEventListener('click', async e => {
         const cp = e.target.closest('.copiar');
         if (cp) { try { await navigator.clipboard.writeText(cp.dataset.v); cp.textContent = 'Copiado'; } catch (er) { } return; }
         const so = e.target.closest('[data-soltar]');
@@ -308,11 +385,18 @@
     });
     $('form-pago').addEventListener('submit', async e => {
         e.preventDefault();
-        const j = await postJSON('/api/venta/pagar', Object.fromEntries(new FormData(e.target)));
+        const j = await postJSON('/api/venta/pagar', { modo: 'pago', regalos, ...Object.fromEntries(new FormData(e.target)) });
         const m = $('pago-msg');
         m.textContent = j.mensaje || '';
         m.className = 'msg-admin ' + (j.ok ? 'ok' : 'error');
         if (j.ok) setTimeout(() => { location.href = '/mis-cartones'; }, 1400);
+    });
+    $('btn-fiar').addEventListener('click', async () => {
+        const j = await postJSON('/api/venta/pagar', { modo: 'fiar', acepto: $('fiar-acepto').checked });
+        const m = $('fiar-msg');
+        m.textContent = j.mensaje || '';
+        m.className = 'msg-admin ' + (j.ok ? 'ok' : 'error');
+        if (j.ok) setTimeout(() => { location.href = '/mis-cartones'; }, 1600);
     });
 
     // ---------- En vivo ----------

@@ -3,7 +3,6 @@ WORKDIR /app
 ENV PYTHONUNBUFFERED=1 \
     DB_PATH=/data/bingo75.db \
     ENV_PATH=/data/.env \
-    CARTONES_INICIALES=500,100 \
     DETRAS_DE_PROXY=1 \
     COOKIE_SEGURA=1 \
     PORT=5000

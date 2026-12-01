@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% from '_iconos.html' import icono %}
 {% block titulo %}En vivo · {{ nombre_sitio }}{% endblock %}
 {% block contenido %}
 <main class="sala">
@@ -27,23 +28,62 @@
     </aside>
 
     <div class="col-main">
-        <!-- Tablero + premios lado a lado -->
-        <div class="fila-tablero">
-            <section class="panel a-tablero">
-                <h2>TABLERO</h2>
-                <div class="tablero" id="tablero"></div>
-            </section>
-            <section class="panel a-premios">
-                <h2>PREMIOS DEL CANTO</h2>
-                <div class="lista-premios" id="lista-premios"></div>
-            </section>
-        </div>
+        <!-- Sala de espera: entre cantos el tablero se limpia y el En Vivo queda apagado -->
+        <section class="panel espera" id="espera" hidden>
+            <div class="esp-bolas" aria-hidden="true"><span>B</span><span>I</span><span>N</span><span>G</span><span>O</span></div>
+            <div class="esp-bombo"><img src="{{ url_for('static', filename='img/logo.webp') }}" alt="" draggable="false"></div>
+            <div class="etiqueta-chica" id="esp-etiqueta">ESTAMOS EN ESPERA</div>
+            <h2 class="mont">PRÓXIMO CANTO</h2>
+            <p class="esp-sub" id="esp-sub">Prepara tus cartones</p>
+            <div class="esp-cuenta" id="esp-cuenta" hidden>
+                <div><b id="cd-d">0</b><small>DÍAS</small></div><div><b id="cd-h">00</b><small>HORAS</small></div>
+                <div><b id="cd-m">00</b><small>MIN</small></div><div><b id="cd-s">00</b><small>SEG</small></div>
+            </div>
+            <div class="esp-meta meta" id="esp-meta" hidden>
+                <div class="meta-num mont"><span id="em-vendidos">0</span><small> / <span id="em-objetivo">0</span></small></div>
+                <div class="meta-lbl">cartones vendidos</div>
+                <div class="meta-tubo"><div id="em-barra"></div></div>
+                <div class="meta-falta" id="em-falta"></div>
+            </div>
+            <div class="esp-acciones">
+                <a class="btn btn-oro" href="{{ url_for('comprar') }}">Comprar cartones</a>
+                <a class="btn btn-wa-grande" id="esp-wa" href="#" target="_blank" rel="noopener"></a>
+                <a class="btn" href="{{ url_for('historial') }}">Historial de bingos</a>
+            </div>
+            <div class="esp-ganadores" id="esp-ganadores"></div>
+        </section>
+
+        <!-- Resultados del canto que acaba de terminar -->
+        <section class="panel resultados" id="resultados" hidden>
+            <div class="res-cab">
+                <div><div class="etiqueta-chica">CANTO TERMINADO</div><h2 style="margin:4px 0 0">RESULTADOS</h2></div>
+                <div class="fila-btns"><button class="btn btn-oro" id="btn-repetir" type="button">Ver ganadores</button><a class="btn" href="{{ url_for('historial') }}">Historial</a></div>
+            </div>
+            <div class="res-lista" id="res-lista"></div>
+            <p class="sub" style="margin:10px 0 0" id="res-limpia"></p>
+        </section>
+
+        <section class="panel a-tablero" id="sec-tablero">
+            <h2>TABLERO</h2>
+            <div class="tablero" id="tablero"></div>
+        </section>
+        <section class="panel a-premios" id="sec-premios">
+            <h2>PREMIOS DEL CANTO</h2>
+            <div class="lista-premios" id="lista-premios"></div>
+            <div class="pie-premios"><span id="modo-premios"></span><a href="{{ url_for('historial') }}">Historial</a></div>
+        </section>
 
         <!-- Mis cartas -->
         <section class="panel a-cartones" id="sec-cartones">
             <div class="cartones-head">
-                <h2>MIS CARTAS</h2>
+                <h2 id="titulo-cartas">MIS CARTAS</h2>
                 {% if usuario %}
+                <div class="vistas" id="vistas" role="group" aria-label="Cartas por pantalla">
+                    <button type="button" data-v="1" title="Una carta"><span class="v-ico" data-i="vista1"></span>1</button>
+                    <button type="button" data-v="2" title="Dos cartas"><span class="v-ico" data-i="vista2"></span>2</button>
+                    <button type="button" data-v="4" title="Cuatro cartas"><span class="v-ico" data-i="vista4"></span>4</button>
+                    <button type="button" data-v="0" title="Todas"><span class="v-ico" data-i="vistaT"></span>Todas</button>
+                </div>
                 <div class="toggles">
                     <label class="toggle"><input type="checkbox" id="auto-marcar"> Auto-marcar</label>
                     <label class="toggle"><input type="checkbox" id="ver-figura" checked> Ver figura</label>
@@ -53,6 +93,12 @@
             </div>
             {% if usuario %}
                 <div class="cartones-grid" id="cartones"></div>
+                <div class="paginador" id="paginador" hidden>
+                    <button type="button" id="pag-ant" aria-label="Anteriores"></button>
+                    <div class="pag-puntos" id="pag-puntos"></div>
+                    <span class="pag-txt" id="pag-txt"></span>
+                    <button type="button" id="pag-sig" aria-label="Siguientes"></button>
+                </div>
                 <div class="vacio" id="sin-cartones" style="display:none">
                     Aún no tienes cartas confirmadas para este canto.<br><br><a class="btn btn-oro" href="{{ url_for('comprar') }}">Comprar cartones</a> <a class="btn" href="{{ url_for('mis_cartones') }}">Ver mis cartones</a>
                 </div>
@@ -66,8 +112,16 @@
     </div>
 </main>
 
+<div class="verificando" id="verificando" hidden>{{ icono('trofeo', 'ico-in') }} <span>VERIFICANDO BINGO</span> <b id="verif-s">20</b> <span>s para cantar</span></div>
 <div id="bolon"><span class="l"></span><span class="n"></span></div>
-<div id="toasts"></div>
+<div id="ganadores-show" role="dialog" aria-modal="true" aria-label="Ganadores">
+    <div class="gs-chispas" id="gs-chispas"></div>
+    <button class="gs-cerrar" id="gs-cerrar" type="button" aria-label="Cerrar">×</button>
+    <div class="gs-titulo" id="gs-titulo">¡BINGO!</div>
+    <div class="gs-sub" id="gs-sub"></div>
+    <div class="gs-grid" id="gs-grid"></div>
+    <div class="gs-pie"><span id="gs-lote"></span><span class="gs-tiempo"><i id="gs-tiempo"></i></span></div>
+</div>
 <div class="overlay" id="overlay">
     <div class="aviso" id="aviso">
         <div class="icono" id="aviso-icono"></div>
@@ -79,7 +133,5 @@
 {% endblock %}
 
 {% block scripts %}
-<script>window.LOGUEADO = {{ 'true' if usuario else 'false' }}; window.ALIAS = {{ (usuario['usuario'] if usuario else '')|tojson }};</script>
-<script src="{{ url_for('static', filename='js/comun.js') }}"></script>
 <script src="{{ url_for('static', filename='js/sala.js') }}"></script>
 {% endblock %}

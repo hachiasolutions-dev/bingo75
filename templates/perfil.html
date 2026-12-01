@@ -3,18 +3,25 @@
 {% from '_iconos.html' import icono %}
 {% block contenido %}
 <main class="contenedor">
+    {% if usuario['vetado'] %}
+    <div class="alerta error">{{ icono('candado', 'ico-in') }} Tu cuenta está suspendida: no puedes apartar ni comprar cartones. Comunícate con el administrador.</div>
+    {% endif %}
     <div class="perfil-grid">
         <div style="display:flex; flex-direction:column; gap:20px">
             <section class="panel panel-oro">
                 <div class="perfil-cab">
-                    <div class="avatar">{{ usuario['nombre'][:1]|upper }}</div>
+                    <div class="avatar rango-{{ info.rango }}">{{ usuario['nombre'][:1]|upper }}</div>
                     <div>
                         <div class="nom">{{ usuario['nombre'] }}</div>
-                        <div class="alias">@{{ usuario['usuario'] }}</div>
+                        <div class="alias">@{{ usuario['usuario'] }} <span class="insignia r-{{ info.rango }}">{{ info.nombre }}</span></div>
                     </div>
                 </div>
                 <div class="dato"><span>WhatsApp</span><span>{{ usuario['telefono'] }} {{ icono('candado', 'ico-in') }}</span></div>
-                <div class="dato"><span>Premios ganados</span><span>{{ premios|length }}</span></div>
+                <div class="dato"><span>Cantos jugados</span><span>{{ stats.cantos }}</span></div>
+                <div class="dato"><span>Cartones jugados</span><span>{{ stats.cartones }}</span></div>
+                <div class="dato"><span>Bingos ganados</span><span>{{ stats.bingos }}</span></div>
+                <div class="dato"><span>Cartones de regalo</span><span>{{ regalos }}</span></div>
+                {% if usuario['advertencias'] %}<div class="dato"><span>Advertencias</span><span class="txt-rojo">{{ usuario['advertencias'] }} de {{ conf_rangos.advertencias_veto }}</span></div>{% endif %}
                 <div class="dato"><span>Miembro desde</span><span>{{ usuario['creado'][:10] }}</span></div>
 
                 <details class="editar">
@@ -44,29 +51,85 @@
                     <button class="btn btn-full" type="submit">Cerrar sesión</button>
                 </form>
             </section>
+
+            <section class="panel">
+                <h2>INVITA Y GANA</h2>
+                <p class="sub">Si alguien se registra con tu código y compra su primer cartón, los dos ganan <b>+{{ conf_rangos.puntos.referido }} puntos</b>.</p>
+                <div class="codigo-ref"><span class="mont">{{ usuario['codigo_ref'] }}</span><button class="btn" type="button" id="copiar-ref" data-url="{{ url_for('registro', ref=usuario['codigo_ref'], _external=True) }}">Copiar enlace</button></div>
+            </section>
         </div>
 
         <div style="display:flex; flex-direction:column; gap:20px">
-            <section class="panel">
-                <div class="cartones-head">
-                    <h2>MIS CARTONES</h2>
-                    <a class="btn btn-oro" href="{{ url_for('mis_cartones') }}">Ver mis cartones</a>
+            <section class="panel rango-card r-{{ info.rango }}">
+                <div class="rc-cab">
+                    <div class="rc-medalla r-{{ info.rango }}"><span>{{ info.nombre[:1] }}</span></div>
+                    <div>
+                        <div class="etiqueta-chica">TU RANGO{% if info.fijo %} · ASIGNADO{% endif %}</div>
+                        <div class="rc-nombre mont">{{ info.nombre|upper }}</div>
+                        <div class="sub" style="margin:0"><b class="rc-pts">{{ info.puntos }}</b> puntos</div>
+                    </div>
                 </div>
-                <div class="resumen-estados">
-                    <span class="est ok"><b>{{ conteo.get('confirmado', 0) }}</b> confirmados</span>
-                    <span class="est pend"><b>{{ conteo.get('reportado', 0) }}</b> por confirmar</span>
-                    <span class="est res"><b>{{ conteo.get('reservado', 0) }}</b> apartados</span>
+                {% if info.siguiente %}
+                {% set pct = ((info.puntos - info.desde) / (info.meta_siguiente - info.desde) * 100) if info.meta_siguiente > info.desde else 100 %}
+                <div class="rc-barra"><i style="width:{{ [[pct, 0]|max, 100]|min }}%"></i></div>
+                <div class="sub" style="margin:6px 0 0">Te faltan <b>{{ info.meta_siguiente - info.puntos }}</b> puntos para <b>{{ info.siguiente_nombre }}</b></div>
+                {% else %}
+                <div class="sub" style="margin:10px 0 0">Estás en el rango más alto. ¡Gracias por jugar con nosotros!</div>
+                {% endif %}
+                <div class="rc-benef">
+                    <div><b>{{ info.beneficios.apartar }}</b><span>cartones apartados a la vez</span></div>
+                    <div><b>{{ info.beneficios.minutos }} min</b><span>para pagar lo apartado</span></div>
+                    <div><b>{{ info.beneficios.regalos }}</b><span>cartones de regalo al mes</span></div>
+                    <div><b>{{ info.beneficios.descuento }} %</b><span>de descuento</span></div>
+                    <div><b>{{ info.beneficios.fiado or '—' }}</b><span>cartones para fiar por semana</span></div>
                 </div>
+                <details class="editar">
+                    <summary>¿Cómo se ganan puntos?</summary>
+                    <table class="tabla tabla-pts">
+                        <tr><td>Cada cartón pagado</td><td>+{{ conf_rangos.puntos.carton }}</td></tr>
+                        <tr><td>Cada canto que juegas</td><td>+{{ conf_rangos.puntos.canto }}</td></tr>
+                        <tr><td>Jugar {{ conf_rangos.semana_cantos }} cantos en la semana</td><td>+{{ conf_rangos.puntos.semana3 }}</td></tr>
+                        <tr><td>Cada bingo que ganas</td><td>+{{ conf_rangos.puntos.bingo }}</td></tr>
+                        <tr><td>Pagar en los primeros {{ conf_rangos.pago_rapido_min }} minutos</td><td>+{{ conf_rangos.puntos.pago_rapido }}</td></tr>
+                        <tr><td>Jugar todas las semanas del mes</td><td>+{{ conf_rangos.puntos.racha }}</td></tr>
+                        <tr><td>Invitar a un amigo que compre</td><td>+{{ conf_rangos.puntos.referido }}</td></tr>
+                        <tr><td>Responder una encuesta</td><td>+{{ conf_rangos.puntos.encuesta }}</td></tr>
+                        <tr><td>Guardar tu pago móvil para premios</td><td>+{{ conf_rangos.puntos.perfil }}</td></tr>
+                        <tr class="neg"><td>{{ conf_rangos.inactividad_dias }} días sin jugar</td><td>{{ conf_rangos.puntos.inactividad }}</td></tr>
+                        <tr class="neg"><td>Cada día de fiado vencido</td><td>{{ conf_rangos.puntos.fiado_dia }}</td></tr>
+                        <tr class="neg"><td>Pago falso (y una advertencia)</td><td>{{ conf_rangos.puntos.fraude }}</td></tr>
+                    </table>
+                    <div class="escala-rangos">
+                        {% for r in rangos %}<span class="insignia r-{{ r }}">{{ nombre_rango[r] }} · {{ conf_rangos.umbrales.get(r, 0) }}+</span>{% endfor %}
+                    </div>
+                </details>
             </section>
 
             <section class="panel">
-                <h2>MIS PREMIOS</h2>
+                <h2>PAGO MÓVIL PARA MIS PREMIOS</h2>
+                <p class="sub">Guárdalo una vez y, cuando ganes, solo lo eliges.</p>
+                <div id="cuentas"></div>
+                <details class="editar" id="nueva-cuenta">
+                    <summary>Agregar pago móvil</summary>
+                    <form id="form-cuenta">
+                        <div class="campo"><label>BANCO</label><input name="banco" maxlength="60" required placeholder="Ej: Banesco (0134)"></div>
+                        <div class="campo"><label>TELÉFONO</label><input name="telefono" inputmode="tel" required placeholder="0414-1234567"></div>
+                        <div class="campo"><label>CÉDULA</label><input name="cedula" maxlength="20" required placeholder="V-12345678"></div>
+                        <div class="campo"><label>TITULAR</label><input name="titular" maxlength="60" required></div>
+                        <button class="btn btn-oro btn-full" type="submit">Guardar</button>
+                        <div class="msg-admin" id="msg-cuenta"></div>
+                    </form>
+                </details>
+            </section>
+
+            <section class="panel">
+                <div class="cartones-head"><h2>MIS PREMIOS</h2><a class="btn" href="{{ url_for('historial') }}">Historial de bingos</a></div>
                 {% if premios %}
                 <table class="tabla">
-                    <thead><tr><th>CANTO</th><th>PREMIO</th><th>CARTA</th><th>BOLAS</th></tr></thead>
+                    <thead><tr><th>CANTO</th><th>PREMIO</th><th>CARTA</th><th>MONTO</th></tr></thead>
                     <tbody>
                     {% for p in premios %}
-                        <tr><td>#{{ p['partida_id'] }}</td><td>{{ premio_nombre.get(p['premio'], p['premio']) }}</td><td>#{{ p['carton_serial'] }}</td><td>{{ p['bolas_cantadas'] }}</td></tr>
+                        <tr><td>#{{ p['partida_id'] }}</td><td>{{ premio_nombre.get(p['premio'], p['premio']) }}</td><td>#{{ p['carton_serial'] }}</td><td>{{ '{:,.0f}'.format(p['monto']).replace(',', '.') ~ ' Bs' if p['monto'] else '—' }}</td></tr>
                     {% endfor %}
                     </tbody>
                 </table>
@@ -74,7 +137,46 @@
                 <div class="vacio">Todavía no has ganado premios. ¡Tu momento llegará!</div>
                 {% endif %}
             </section>
+
+            <section class="panel">
+                <h2>MIS PUNTOS</h2>
+                {% if historial %}
+                <div class="lista-pts">
+                    {% for h in historial %}
+                    <div class="pt-item {{ 'neg' if h['delta'] < 0 }}"><span>{{ h['motivo'] }}<small>{{ h['creado'][:16] }}</small></span><b>{{ '%+d' % h['delta'] }}</b></div>
+                    {% endfor %}
+                </div>
+                {% else %}
+                <div class="vacio">Juega tu primer canto para empezar a sumar puntos.</div>
+                {% endif %}
+            </section>
         </div>
     </div>
 </main>
+{% endblock %}
+{% block scripts %}
+<script>
+(() => {
+    const $ = id => document.getElementById(id);
+    $('copiar-ref').addEventListener('click', async e => {
+        try { await navigator.clipboard.writeText(e.target.dataset.url); e.target.textContent = 'Enlace copiado'; } catch (er) { prompt('Copia tu enlace:', e.target.dataset.url); }
+    });
+    function pintar(lista) {
+        $('cuentas').innerHTML = lista.map(c => `<div class="cuenta-item"><div><b>${escHTML(c.banco)}</b><div class="sub" style="margin:2px 0 0">${escHTML(c.telefono)} · ${escHTML(c.cedula)} · ${escHTML(c.titular)}</div></div>
+            <button class="btn-x" type="button" data-borrar="${c.id}" title="Borrar">×</button></div>`).join('') || '<p class="sub">Aún no tienes pagos móviles guardados.</p>';
+    }
+    fetch('/api/cuentas').then(r => r.json()).then(j => pintar(j.cuentas || []));
+    $('cuentas').addEventListener('click', async e => {
+        const b = e.target.closest('[data-borrar]'); if (!b || !confirm('¿Borrar este pago móvil?')) return;
+        pintar((await postJSON('/api/cuentas', { accion: 'borrar', id: Number(b.dataset.borrar) })).cuentas || []);
+    });
+    $('form-cuenta').addEventListener('submit', async e => {
+        e.preventDefault();
+        const j = await postJSON('/api/cuentas', Object.fromEntries(new FormData(e.target)));
+        $('msg-cuenta').textContent = j.ok ? 'Guardado' : j.mensaje;
+        $('msg-cuenta').className = 'msg-admin ' + (j.ok ? 'ok' : 'error');
+        if (j.ok) { pintar(j.cuentas); e.target.reset(); }
+    });
+})();
+</script>
 {% endblock %}

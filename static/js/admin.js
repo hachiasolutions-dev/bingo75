@@ -89,6 +89,7 @@
             doce: modoDoce === 'forma' ? { modo: 'forma', ...selDoce.valor() } : { modo: 'libre' },
             figura2: $('on-figura2').checked ? selFigura2.valor() : null,
             acumulado: $('on-acum').checked ? { ...selAcum.valor(), limite: Number($('acum-limite').value) } : null,
+            ...(window.leerPremiosNuevo ? window.leerPremiosNuevo() : {}),
         };
         if (modoDoce === 'forma' && selDoce.chips() !== 12) { msg('msg-nueva', { ok: false, mensaje: `La forma del Bingo 12 tiene ${selDoce.chips()} chips; deben ser 12.` }); return; }
         msg('msg-nueva', await postJSON('/admin/api/canto/nueva', datos));
@@ -113,6 +114,7 @@
         $('k-premio').textContent = S.estado === 'sin_partida' ? '—' : `${abiertos} de ${S.premios.length} en juego`;
         $('k-figura').textContent = S.partida_id ? S.figura.nombre : '—';
         if (primera) { $('intervalo').value = S.intervalo; primera = false; }
+        if (window.alEstado) window.alEstado(S);
         $('ganadores').innerHTML = S.premios.map((x, i) => {
             const gan = x.ganadores || [];
             const t = gan.length ? gan.map(gn => `@${esc(gn.usuario)} · #${esc(gn.serial)} · ${esc(gn.patron)} · bola ${gn.bolas}`).join('<br>') + (x.estado === 'ganado' ? '<br>(empates hasta la próxima bola)' : '') : (['jugando', 'pausa'].includes(S.estado) ? 'En juego' : 'Pendiente');
@@ -139,6 +141,7 @@
         if (t === 'buscar') { buscar(); $('q').focus(); }
         if (t === 'imagenes') cargarOpcionesImg().then(generarImagen);
         if (t === 'premios') cargarReparto();
+        if (window.alAbrirTab) window.alAbrirTab(t);
     }
     $('tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (b) abrirTab(b.dataset.tab); });
 
@@ -149,30 +152,29 @@
         const j = await (await fetch('/admin/api/resumen')).json();
         if (!j.ok) return;
         const b = $('badge-pagos');
-        b.hidden = !j.pagos_pendientes;
-        b.textContent = j.pagos_pendientes;
+        const pend = j.pagos_pendientes + j.deudas_reportadas + j.cobros_pendientes;
+        b.hidden = !pend;
+        b.textContent = pend;
+        if (window.alResumen) window.alResumen(j);
         $('kpis-venta').innerHTML = Object.entries(NOMBRES_EST).map(([k, n]) =>
             `<div class="kpi"><b>${j.cartones[k] || 0}</b><span>${n.toUpperCase()}</span></div>`).join('');
         if (!CONF) {   // solo la primera vez, para no pisar lo que el admin está escribiendo
             CONF = j.config;
             $('c-cartas').value = CONF.cartas_por_carton;
             $('c-precio').value = CONF.precio_carton;
-            $('c-reserva').value = CONF.reserva_minutos;
-            $('c-maxres').value = CONF.max_reservas;
-            $('c-proximo').value = CONF.proximo_canto;
             $('c-meta-on').checked = !!CONF.meta.activa;
             $('c-meta-obj').value = CONF.meta.objetivo;
             pintarPromos();
             pintarPM();
             const cs = CONF.categorias;
-            ['plata', 'oro', 'bronce', 'platino'].forEach(k => { $('cat-' + k + '-on').checked = (cs[k] || {}).activa !== false; });
+            ['amarilla', 'azul', 'roja'].forEach(k => { $('cat-' + k + '-on').checked = (cs[k] || {}).activa !== false; });
+            if (window.alConfig) window.alConfig(CONF);
             cargarEncuestaAdmin();
         }
     }
     $('guardar-basico').addEventListener('click', async () => msg('msg-basico', await postJSON('/admin/api/config', {
         cartas_por_carton: Number($('c-cartas').value), precio_carton: Number($('c-precio').value),
-        reserva_minutos: Number($('c-reserva').value), max_reservas: Number($('c-maxres').value),
-        proximo_canto: $('c-proximo').value, meta: { activa: $('c-meta-on').checked, objetivo: Number($('c-meta-obj').value) },
+        meta: { activa: $('c-meta-on').checked, objetivo: Number($('c-meta-obj').value) },
     })));
 
     // Promociones
@@ -239,12 +241,10 @@
     $('guardar-pm').addEventListener('click', async () => msg('msg-pm', await postJSON('/admin/api/config', { pago_movil: CONF.pago_movil })));
 
     $('guardar-cats').addEventListener('click', async () => msg('msg-cats', await postJSON('/admin/api/config', { categorias: {
-        plata: { activa: $('cat-plata-on').checked }, oro: { activa: $('cat-oro-on').checked },
-        bronce: { activa: $('cat-bronce-on').checked }, platino: { activa: $('cat-platino-on').checked },
+        amarilla: { activa: $('cat-amarilla-on').checked }, azul: { activa: $('cat-azul-on').checked }, roja: { activa: $('cat-roja-on').checked },
     } })));
 
     // ---------- Encuesta ----------
-    const TEXTO_CAT = { bronce: 'Bronce · Al azar', plata: 'Plata · Clásico', oro: 'Oro · Edición dorada', platino: 'Platino · Arma el tuyo' };
     async function cargarEncuestaAdmin() {
         const j = await (await fetch('/admin/api/encuesta')).json();
         const e = j.encuesta;
@@ -255,8 +255,7 @@
             `<div class="sub" style="margin:6px 0 0">${e.total} voto${e.total === 1 ? '' : 's'}</div></div>`;
     }
     $('enc-publicar').addEventListener('click', async () => {
-        const ops = [...document.querySelectorAll('.enc-cat:checked')].map(x => ({ id: x.value, texto: TEXTO_CAT[x.value], cat: x.value }));
-        if ($('enc-extra').value.trim()) ops.push({ id: 'otra', texto: $('enc-extra').value.trim() });
+        const ops = [...document.querySelectorAll('.enc-op-in')].map(x => x.value.trim()).filter(Boolean);
         if (!confirm('¿Publicar esta encuesta? Si hay una abierta, se cierra.')) return;
         msg('msg-enc', await postJSON('/admin/api/encuesta', { accion: 'crear', pregunta: $('enc-preg').value, opciones: ops }));
         cargarEncuestaAdmin();
@@ -284,7 +283,8 @@
                     <div class="pi-monto mont">${bs(p.monto)}</div>
                     <div><b>@${esc(p.usuario)}</b> · ${esc(p.nombre)} · <a href="${wa}" target="_blank" rel="noopener">${esc(p.telefono)}</a></div>
                     <div class="sub" style="margin:4px 0 0">Ref. <b>${esc(p.referencia)}</b> · ${esc(p.banco)}${p.telefono_pago ? ' · desde ' + esc(p.telefono_pago) : ''} · ${esc(p.creado)}</div>
-                    <div class="chips" style="margin-top:6px">${p.seriales.map(s => `<span class="chip">#${esc(s)}</span>`).join('')}</div>
+                    <div class="chips" style="margin-top:6px">${p.seriales.map(s => `<span class="chip">${esc(s)}</span>`).join('')}</div>
+                    ${p.detalle || p.regalos || p.rapido ? `<div class="sub" style="margin:6px 0 0">${p.detalle ? 'Precio: ' + esc(p.detalle) : ''}${p.rapido ? ' · pago rápido' : ''}${p.fraude ? ' · <b class="txt-rojo">FRAUDE</b>' : ''}</div>` : ''}
                     ${p.motivo ? `<div class="sub" style="margin:6px 0 0">Motivo: ${esc(p.motivo)}</div>` : ''}
                     ${p.revisado ? `<div class="sub" style="margin:4px 0 0">Revisado por @${esc(p.revisado_por)} · ${esc(p.revisado)}</div>` : ''}
                 </div>
@@ -301,7 +301,8 @@
         if (r) {
             const motivo = prompt('Motivo del rechazo (lo verá el cliente):', 'No encontramos el pago con esa referencia');
             if (motivo === null) return;
-            const j = await postJSON(`/admin/api/pagos/${r.dataset.rechazar}/rechazar`, { motivo });
+            const fraude = confirm('¿Fue un pago FALSO (fraude)?\n\nAceptar = sí: se le quitan puntos y recibe una advertencia (a las 3 queda vetado).\nCancelar = no, solo rechazar.');
+            const j = await postJSON(`/admin/api/pagos/${r.dataset.rechazar}/rechazar`, { motivo, fraude });
             avisoToast(j.mensaje);
         }
         cargarPagos(); cargarResumen();
@@ -462,6 +463,7 @@
         catch (e) { msg('msg-img', { ok: false, mensaje: 'Tu navegador no deja copiar imágenes; usa Descargar' }); }
     }));
 
+    window.ADM = { msg, cargarResumen, abrirTab };
     cargarResumen();
     abrirTab(tabActual);
 })();

@@ -29,6 +29,11 @@
                 <label for="password2">REPITE LA CONTRASEÑA</label>
                 <input id="password2" name="password2" type="password" autocomplete="new-password" minlength="6" required>
             </div>
+            <div class="campo">
+                <label for="ref">CÓDIGO DE INVITACIÓN (opcional)</label>
+                <input id="ref" name="ref" value="{{ datos.ref }}" maxlength="10" autocapitalize="characters" placeholder="Si un amigo te invitó">
+                <small>Si alguien te invitó, los dos ganan puntos cuando compres tu primer cartón.</small>
+            </div>
             <button class="btn btn-oro btn-full" type="submit">REGISTRARME</button>
         </form>
         <div class="pie">¿Ya tienes cuenta? <a href="{{ url_for('login') }}">Inicia sesión</a></div>

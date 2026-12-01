@@ -7,6 +7,7 @@
             <div class="etiqueta-chica">TU TAQUILLA</div>
             <h1 class="mont">MIS CARTONES</h1>
             <div class="resumen-estados" id="resumen"></div>
+            <p class="sub" style="margin:8px 0 0">Cada cartón vale para un canto. Al terminar, vuelve a estar a la venta.</p>
         </div>
         <div class="fila-btns">
             <a class="btn" href="{{ url_for('comprar') }}">Comprar más</a>
@@ -14,7 +15,23 @@
         </div>
     </section>
 
+    <section class="panel" id="fiado" hidden>
+        <h2>MI FIADO</h2>
+        <div id="fiado-lista"></div>
+        <form id="form-deuda" hidden>
+            <p class="sub">Paga al pago móvil de la página y reporta la referencia:</p>
+            <div class="datos-pm" id="fiado-pm"></div>
+            <div class="campo"><label>BANCO DESDE EL QUE PAGASTE</label><input name="banco" maxlength="60" required placeholder="Ej: Banesco"></div>
+            <div class="campo"><label>NÚMERO DE REFERENCIA</label><input name="referencia" inputmode="numeric" required placeholder="Últimos 4 a 12 dígitos"></div>
+            <button class="btn btn-oro btn-full" type="submit">REPORTAR PAGO DEL FIADO</button>
+            <div class="msg-admin" id="msg-deuda"></div>
+        </form>
+    </section>
+
     <div id="rechazados"></div>
+    <h2 class="titulo-seccion" id="t-juego" hidden>JUGANDO AHORA</h2>
+    <div id="lista-juego" class="lista-mis"></div>
+    <h2 class="titulo-seccion" id="t-proximo" hidden>PARA EL PRÓXIMO CANTO</h2>
     <div id="lista" class="lista-mis"></div>
     <div class="panel vacio" id="vacio" hidden>
         Todavía no tienes cartones.<br><br>
@@ -23,42 +40,73 @@
 </main>
 {% endblock %}
 {% block scripts %}
-<script src="{{ url_for('static', filename='js/comun.js') }}"></script>
 <script>
 (() => {
     const $ = id => document.getElementById(id);
     const ESTADOS = {
+        jugando: ['En juego', 'ok', 'Está jugando el canto en vivo'],
         confirmado: ['Confirmado', 'ok', 'Juega en el próximo canto'],
         reportado: ['Pago por confirmar', 'pend', 'Estamos verificando tu pago'],
         reservado: ['Apartado', 'res', 'Págalo antes de que se libere'],
     };
+    const tarjeta = c => {
+        const [t, cls, sub] = ESTADOS[c.estado] || [c.estado, '', ''];
+        const extra = c.estado === 'reservado' && c.vence_en != null ? ` · se libera en ${mmss(c.vence_en)}` : (c.referencia && c.referencia !== 'REGALO' ? ` · ref. ${escHTML(c.referencia)}` : '');
+        const marca = c.regalo ? ' · de regalo' : c.fiado ? ' · fiado' : '';
+        return `<section class="panel mi-carton est-${cls} cat-${c.categoria}">
+            <div class="mi-top"><div><span class="mont mi-num">${escHTML(c.serial)}</span> <span class="cat-chip cat-${c.categoria}">${NOMBRE_COLOR[c.categoria] || ''}</span><div class="sub" style="margin:2px 0 0">${sub}${marca}${extra}</div></div>
+            <span class="est ${cls}">${t}</span></div>
+            ${miniCartasHTML(c.cartas)}
+            ${c.estado === 'reservado' ? '<a class="btn btn-oro btn-full" href="/comprar" style="margin-top:12px">Pagar ahora</a>' : ''}
+        </section>`;
+    };
     async function cargar() {
         const j = await (await fetch('/api/mis-cartones')).json();
-        const cont = { confirmado: 0, reportado: 0, reservado: 0 };
-        j.cartones.forEach(c => cont[c.estado] = (cont[c.estado] || 0) + 1);
-        $('resumen').innerHTML = Object.entries(ESTADOS).map(([k, [t, cls]]) =>
-            `<span class="est ${cls}"><b>${cont[k] || 0}</b> ${t.toLowerCase()}</span>`).join('');
-        $('vacio').hidden = j.cartones.length > 0;
+        const todos = [...j.en_juego, ...j.cartones];
+        const cont = {};
+        todos.forEach(c => cont[c.estado] = (cont[c.estado] || 0) + 1);
+        $('resumen').innerHTML = Object.entries(ESTADOS).filter(([k]) => cont[k]).map(([k, [t, cls]]) =>
+            `<span class="est ${cls}"><b>${cont[k]}</b> ${t.toLowerCase()}</span>`).join('') || '<span class="sub">Sin cartones por ahora</span>';
+        $('vacio').hidden = todos.length > 0;
         $('rechazados').innerHTML = j.rechazados.map(r =>
-            `<div class="alerta error">${ico('no')} Pago rechazado (ref. ${escHTML(r.referencia)}) de los cartones ${r.seriales.map(s => '#' + escHTML(s)).join(', ')}: ${escHTML(r.motivo || '')}. Los cartones volvieron a la venta.</div>`).join('');
-        $('lista').innerHTML = j.cartones.map(c => {
-            const [t, cls, sub] = ESTADOS[c.estado] || [c.estado, '', ''];
-            const extra = c.estado === 'reservado' && c.vence_en != null ? ` · se libera en ${mmss(c.vence_en)}` : (c.referencia ? ` · ref. ${escHTML(c.referencia)}` : '');
-            return `<section class="panel mi-carton est-${cls} cat-${c.categoria || 'plata'}">
-                <div class="mi-top"><div><span class="mont mi-num">CARTÓN #${escHTML(c.serial)}</span> <span class="cat-chip cat-${c.categoria || 'plata'}">${({bronce:'Bronce',plata:'Plata',oro:'Oro',platino:'Platino · un canto'})[c.categoria || 'plata']}</span><div class="sub" style="margin:2px 0 0">${sub}${extra}</div></div>
-                <span class="est ${cls}">${t}</span></div>
-                ${miniCartasHTML(c.cartas)}
-                ${c.estado === 'reservado' ? '<a class="btn btn-oro btn-full" href="/comprar" style="margin-top:12px">Pagar ahora</a>' : ''}
-            </section>`;
-        }).join('');
+            `<div class="alerta error">${ico('no')} Pago rechazado (ref. ${escHTML(r.referencia)}) de los cartones ${r.seriales.map(escHTML).join(', ')}: ${escHTML(r.motivo || '')}. Los cartones volvieron a la venta.</div>`).join('');
+        $('t-juego').hidden = !j.en_juego.length;
+        $('lista-juego').innerHTML = j.en_juego.map(tarjeta).join('');
+        $('t-proximo').hidden = !j.cartones.length;
+        $('lista').innerHTML = j.cartones.map(tarjeta).join('');
     }
-    cargar();
+    async function cargarFiado() {
+        const [j, v] = await Promise.all([fetch('/api/deudas').then(r => r.json()), fetch('/api/venta').then(r => r.json())]);
+        const abiertas = j.deudas.filter(d => d.estado === 'pendiente' || d.estado === 'reportado');
+        $('fiado').hidden = !j.deudas.length;
+        const EST = { pendiente: 'Por pagar', reportado: 'Pago en revisión', pagada: 'Pagada', descontada: 'Descontada de un premio' };
+        $('fiado-lista').innerHTML = j.deudas.slice(0, 8).map(d => {
+            const vencida = (d.estado === 'pendiente' || d.estado === 'reportado') && d.vence < j.ahora;
+            const dias = Math.ceil((d.vence - j.ahora) / 86400);
+            return `<div class="deuda-item ${vencida ? 'vencida' : d.estado}"><div><b>${bs(d.monto)}</b> · ${d.cartones} cartón(es) · ${escHTML(d.creado.slice(0, 10))}
+                <div class="sub" style="margin:2px 0 0">${vencida ? `Vencido hace ${-dias + 1} día(s) · −${d.dias_penalizados * 50} puntos` : (d.estado === 'pendiente' ? `Vence en ${dias} día(s)` : '')}</div></div>
+                <span class="est ${d.estado === 'pagada' || d.estado === 'descontada' ? 'ok' : vencida ? 'mal' : 'pend'}">${EST[d.estado]}</span></div>`;
+        }).join('');
+        const pendientes = abiertas.filter(d => d.estado === 'pendiente');
+        $('form-deuda').hidden = !pendientes.length;
+        const pm = v.pago_movil;
+        $('fiado-pm').innerHTML = pm ? `<div class="dpm"><span>Monto</span><b>${bs(pendientes.reduce((a, d) => a + d.monto, 0))}</b></div>` + [['Banco', pm.banco], ['Teléfono', pm.telefono], ['Cédula / RIF', pm.cedula], ['Titular', pm.titular]]
+            .map(([k, x]) => `<div class="dpm"><span>${k}</span><b>${escHTML(x)}</b></div>`).join('') : '';
+        if (location.hash === '#fiado' && !$('fiado').hidden) $('fiado').scrollIntoView();
+    }
+    $('form-deuda').addEventListener('submit', async e => {
+        e.preventDefault();
+        const j = await postJSON('/api/deudas', Object.fromEntries(new FormData(e.target)));
+        $('msg-deuda').textContent = j.mensaje; $('msg-deuda').className = 'msg-admin ' + (j.ok ? 'ok' : 'error');
+        if (j.ok) { cargarFiado(); if (window.revisarCuenta) window.revisarCuenta(); }
+    });
+    cargar(); cargarFiado();
     // En vivo: cuando el admin confirma o rechaza un pago, se actualiza al instante
     let vv = null;
     new EventSource('/stream').onmessage = ev => {
         const s = JSON.parse(ev.data);
         document.body.classList.toggle('en-vivo', s.estado === 'jugando');
-        if (vv !== null && s.venta_version !== vv) cargar();
+        if (vv !== null && s.venta_version !== vv) { cargar(); cargarFiado(); }
         vv = s.venta_version;
     };
     setInterval(cargar, 30000);

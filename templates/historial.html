@@ -1,0 +1,65 @@
+{% extends 'base.html' %}
+{% block titulo %}Historial de bingos · {{ nombre_sitio }}{% endblock %}
+{% block contenido %}
+<main class="contenedor">
+    <section class="panel panel-oro">
+        <div class="etiqueta-chica">TRANSPARENCIA</div>
+        <h1 class="mont" style="margin:4px 0 6px">HISTORIAL DE BINGOS</h1>
+        <p class="sub" style="margin:0">Cada canto con sus bolas, sus ganadores y las cartas con las que ganaron. Toca un canto para verlo completo.</p>
+    </section>
+    <div class="hist-lista" id="lista" style="margin-top:18px"></div>
+    <div class="panel vacio" id="vacio" hidden>Todavía no hay cantos terminados.</div>
+</main>
+
+<div class="overlay" id="modal">
+    <div class="aviso modal-hist">
+        <div class="cartones-head"><h2 id="m-titulo" style="margin:0"></h2><button class="btn" type="button" id="m-cerrar">Cerrar</button></div>
+        <div class="sub" id="m-sub"></div>
+        <h3 style="margin:14px 0 6px">BOLAS EN ORDEN</h3>
+        <div class="hist-bolas" id="m-bolas"></div>
+        <h3 style="margin:14px 0 10px">CARTAS GANADORAS</h3>
+        <div class="hist-cartas" id="m-cartas"></div>
+    </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+(() => {
+    const $ = id => document.getElementById(id);
+    const colorDe = s => s.startsWith('AZ-') ? 'azul' : s.startsWith('R-') ? 'roja' : 'amarilla';
+    fetch('/api/historial').then(r => r.json()).then(j => {
+        $('vacio').hidden = j.partidas.length > 0;
+        $('lista').innerHTML = j.partidas.map(p => `<div class="hist-item" data-id="${p.id}">
+            <div class="hist-cab"><b>CANTO #${p.id}</b><span class="sub" style="margin:0">${escHTML((p.fecha || '').slice(0, 16))} · ${p.bolas} bolas · figura ${escHTML(p.figura || '')}</span></div>
+            <div class="hist-gan">${p.ganadores.map(g => `<span>${escHTML(g.premio)} · @${escHTML(g.usuario)} ${insignia(g.rango)}${g.monto ? ' · ' + bs(g.monto) : ''}</span>`).join('') || '<span>Sin ganadores</span>'}</div>
+        </div>`).join('');
+    });
+    $('lista').addEventListener('click', async e => {
+        const it = e.target.closest('[data-id]'); if (!it) return;
+        const d = await (await fetch('/api/historial/' + it.dataset.id)).json();
+        $('m-titulo').textContent = `CANTO #${d.id}`;
+        $('m-sub').textContent = `${(d.fecha || '').slice(0, 16)} · ${d.bolas.length} bolas · ${d.motivo || ''}`;
+        const claves = new Set(d.ganadores.flatMap(g => (g.celdas || []).map(i => g.numeros ? g.numeros[i] : 0)));
+        $('m-bolas').innerHTML = d.bolas.map(n => `<span class="${claves.has(n) ? 'clave' : ''}">${n}</span>`).join('');
+        const cont = $('m-cartas');
+        cont.innerHTML = '';
+        d.ganadores.forEach(g => {
+            const caja = document.createElement('div');
+            caja.className = 'hist-carta';
+            caja.innerHTML = `<div class="gs-jugador"><span class="et">Jugador:</span> @${escHTML(g.usuario)} ${insignia(g.rango)}</div>
+                <div class="gs-premio">${escHTML(g.premio_nombre)} · ${escHTML(g.patron || '')}${g.monto ? ' · ' + bs(g.monto) : ''} · bola ${g.bolas}</div>`;
+            if (g.numeros) {
+                const carta = crearCarton({ serial: g.serial, numeros: g.numeros, categoria: colorDe(g.serial) }, { estatico: true });
+                (g.celdas || []).forEach(i => { const c = carta.querySelector(`.casilla[data-i="${i}"]`); if (c) c.classList.add('gana'); });
+                caja.appendChild(carta);
+            }
+            cont.appendChild(caja);
+        });
+        if (!d.ganadores.length) cont.innerHTML = '<p class="sub">No hubo ganadores en este canto.</p>';
+        $('modal').classList.add('on');
+    });
+    $('m-cerrar').addEventListener('click', () => $('modal').classList.remove('on'));
+    $('modal').addEventListener('click', e => { if (e.target.id === 'modal') $('modal').classList.remove('on'); });
+})();
+</script>
+{% endblock %}

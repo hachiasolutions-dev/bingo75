@@ -40,6 +40,11 @@ const Imagenes = (() => {
         const l = await cargarImg('/static/img/logo-512.png'); if (!l) return;
         ctx.save(); ctx.globalAlpha = 0.07; const t = W * 0.75; ctx.drawImage(l, W - t * 0.7, H - t * 0.75, t, t); ctx.restore();
         const k = W / 1080; ctx.save(); ctx.globalAlpha = 0.55; ctx.drawImage(l, W - 150 * k, H - 150 * k, 90 * k, 90 * k); ctx.restore();
+        // Texto en diagonal repetido: BINGO 75 · KyD (dificulta que copien la imagen)
+        ctx.save(); ctx.globalAlpha = 0.05; ctx.fillStyle = '#fff'; ctx.font = `900 ${34 * k}px Montserrat, sans-serif`;
+        ctx.translate(W / 2, H / 2); ctx.rotate(-Math.PI / 7);
+        for (let y = -H; y < H; y += 150 * k) for (let x = -W; x < W; x += 420 * k) ctx.fillText('BINGO 75 · KyD', x + ((y / (150 * k)) % 2 ? 210 * k : 0), y);
+        ctx.restore();
     }
     function chip(ctx, cx, cy, r) {
         if (r <= 0.5) return;

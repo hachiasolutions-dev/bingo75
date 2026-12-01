@@ -12,10 +12,10 @@
     <meta name="csrf" content="{{ csrf }}">
 </head>
 {% from '_iconos.html' import icono %}
-<body>
+<body style="--logo-url: url('{{ url_for('static', filename='img/logo.webp') }}')">
     <header class="topbar">
         <a class="marca" href="{{ url_for('sala') }}">
-            <img src="{{ url_for('static', filename='img/logo.webp') }}" alt="{{ nombre_sitio }}">
+            <img src="{{ url_for('static', filename='img/logo.webp') }}" alt="{{ nombre_sitio }}" draggable="false">
             <span>BINGO <b>75</b></span>
         </a>
         {% set ruta = request.endpoint %}
@@ -29,9 +29,9 @@
         </nav>
         {% endif %}
         <nav class="nav">
-            {% if whatsapp_url %}<a href="{{ whatsapp_url }}" target="_blank" rel="noopener" class="btn-wa">WhatsApp</a>{% endif %}
+            <a href="{{ whatsapp_url or '#' }}" {% if whatsapp_url %}target="_blank" rel="noopener"{% else %}data-sin-enlace="1"{% endif %} class="btn-wa" id="btn-wa" title="Grupo de WhatsApp">{{ icono('whatsapp', 'ico-in') }}<span>Grupo</span></a>
             {% if usuario %}
-                <span class="saludo">@{{ usuario['usuario'] }}</span>
+                <a class="saludo" href="{{ url_for('perfil') }}">@{{ usuario['usuario'] }} {% if mi_rango %}<span class="insignia r-{{ mi_rango }}">{{ nombre_rango[mi_rango] }}</span>{% endif %}</a>
                 {% if es_admin %}<a href="{{ url_for('admin') if ruta != 'admin' else url_for('sala') }}" class="admin-link">{{ 'Panel admin' if ruta != 'admin' else '← Ver como cliente' }}</a>{% endif %}
                 <form method="post" action="{{ url_for('logout') }}">
                     <input type="hidden" name="csrf" value="{{ csrf }}">
@@ -53,6 +53,18 @@
     {% endwith %}
 
     {% block contenido %}{% endblock %}
+    <div id="toasts"></div>
+    <script>window.LOGUEADO = {{ 'true' if usuario else 'false' }}; window.ALIAS = {{ (usuario['usuario'] if usuario else '')|tojson }};</script>
+    <script src="{{ url_for('static', filename='js/comun.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/global.js') }}"></script>
+    <script>
+        // Botón de WhatsApp sin enlace todavía: avisa en vez de no hacer nada
+        document.getElementById('btn-wa').addEventListener('click', e => {
+            if (e.currentTarget.dataset.sinEnlace) { e.preventDefault(); avisoToast('Pronto: el enlace del grupo de WhatsApp.'); }
+        });
+        // Protección básica del contenido: no arrastrar ni guardar las imágenes de la marca
+        document.addEventListener('dragstart', e => { if (e.target.tagName === 'IMG') e.preventDefault(); });
+    </script>
     {% block scripts %}{% endblock %}
 </body>
 </html>

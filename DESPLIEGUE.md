@@ -25,7 +25,8 @@ Ahí pon tus datos de Pago móvil (Ventas) y comparte el enlace.
 
 ---
 **Notas**
-- Opcionales: `WHATSAPP_GRUPO_URL` (enlace del grupo) y `NOMBRE_SITIO`.
+- Opcionales: `NOMBRE_SITIO` y `INTEGRACION_TOKEN` (clave para que n8n verifique bingos cantados por WhatsApp; sin ella esa función queda apagada).
+- El enlace del grupo de WhatsApp se pone en Admin → Canto → Sala de espera.
 - No subas réplicas ni workers: el canto vive en memoria (un solo proceso).
 - Si reinicias a mitad de un canto, vuelve en pausa: Admin → **Reanudar**.
 - Copia de seguridad: el archivo `/data/bingo75.db` del volumen.

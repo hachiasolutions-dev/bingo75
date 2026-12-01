@@ -1,9 +1,11 @@
-// Utilidades compartidas: reglas del Bingo 75 y dibujo de cartones.
+// Utilidades compartidas: reglas del Bingo 75, dibujo de cartas, insignias e íconos.
 const LETRAS = 'BINGO';
 const CENTRO = 12;
 const letraDe = n => LETRAS[Math.floor((n - 1) / 15)];
 const etiqueta = n => `${letraDe(n)}-${n}`;
 const CSRF = document.querySelector('meta[name="csrf"]').content;
+const NOMBRE_COLOR = { amarilla: 'Amarilla', azul: 'Azul', roja: 'Roja' };
+const NOMBRE_RANGO = { bronce: 'Bronce', plata: 'Plata', oro: 'Oro', platino: 'Platino' };
 
 const PATRONES_RAPIDO = (() => {
     const p = [];
@@ -15,7 +17,7 @@ const PATRONES_RAPIDO = (() => {
     return p;
 })();
 
-// Igual que evaluar() del servidor: cuánto le falta a un cartón para el premio.
+// Igual que evaluar() del servidor: cuánto le falta a una carta para el premio.
 // faltanIdx = casillas que completarían el premio (todas las de los patrones más cercanos).
 function progreso(numeros, bolasSet, premio, figuraMask) {
     if (typeof premio === 'string') premio = { tipo: premio, mask: figuraMask };
@@ -61,15 +63,25 @@ function pintarMini(contenedor, mask) {
     const set = new Set(mask);
     [...contenedor.children].forEach((d, i) => d.classList.toggle('on', set.has(i)));
 }
+function miniHTML(mask, cls = '') {
+    const set = new Set(mask || []);
+    return `<div class="mini ${cls}">${[...Array(25).keys()].map(i => `<div class="${i === CENTRO ? 'centro' : ''} ${set.has(i) ? 'on' : ''}" style="--i:${i}"></div>`).join('')}</div>`;
+}
 
-// Dibuja un cartón. opciones: { estatico, onClick(n, celda) }
+// Dibuja una carta. opciones: { estatico, onClick(n, celda), onVer(el) }
+// El serial se ve siempre y la carta lleva la marca de agua del logo.
 function crearCarton(carton, opciones = {}) {
     const el = document.createElement('div');
-    el.className = 'carton' + (opciones.estatico ? ' estatico' : '') + (carton.categoria ? ' cat-' + carton.categoria : '');
+    const color = carton.categoria || 'amarilla';
+    el.className = 'carton cat-' + color + (opciones.estatico ? ' estatico' : '');
     el.dataset.serial = carton.serial;
-    el.innerHTML = `<div class="carton-top"><span class="serial">${carton.carton ? `CARTÓN #${carton.carton} · CARTA ${carton.idx}` : `CARTÓN #${carton.serial}`}</span><span class="prog"></span></div>`;
+    const titulo = carton.carton ? `${carton.carton} · CARTA ${carton.idx}` : carton.serial;
+    el.innerHTML = `<div class="carton-top"><span class="serial" title="Serial de la carta">${escHTML(titulo)}</span><span class="prog"></span>`
+        + (opciones.onVer ? `<button type="button" class="btn-ver" title="Ver esta carta en grande" aria-label="Ver en grande">${ico('expandir')}</button>` : '')
+        + `</div><div class="llamas" aria-hidden="true"></div>`;
     const grid = document.createElement('div');
     grid.className = 'carton-grid';
+    grid.insertAdjacentHTML('beforeend', '<div class="marca-agua" aria-hidden="true"></div>');
     for (const l of LETRAS) grid.insertAdjacentHTML('beforeend', `<div class="h">${l}</div>`);
     carton.numeros.forEach((n, i) => {
         const c = document.createElement('div');
@@ -87,6 +99,8 @@ function crearCarton(carton, opciones = {}) {
         grid.appendChild(c);
     });
     el.appendChild(grid);
+    el.insertAdjacentHTML('beforeend', `<div class="serial-pie">${escHTML(carton.serial)} · ${NOMBRE_COLOR[color] || ''}</div>`);
+    if (opciones.onVer) el.querySelector('.btn-ver').addEventListener('click', e => { e.stopPropagation(); opciones.onVer(el); });
     return el;
 }
 
@@ -112,14 +126,41 @@ const ICONOS = {
     candado: '<rect x="5.5" y="10.5" width="13" height="9.5" rx="2"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/>',
     bandera: '<path d="M6 21V4M6 4h11l-2 4 2 4H6"/>',
     bola: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4.5"/><path d="M7.2 6.6a7 7 0 0 1 3-1.6"/>',
+    expandir: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>',
+    contraer: '<path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/>',
+    whatsapp: '<path d="M4 20l1.3-4A8 8 0 1 1 8 18.7z"/><path d="M9 9.2c.3 2.2 2.4 4.3 4.6 4.7l1.1-1.1 1.8.9c-.2 1.2-1.2 1.9-2.3 1.7-3.4-.5-6-3.1-6.5-6.5-.2-1.1.5-2.1 1.7-2.3l.9 1.8z"/>',
+    historial: '<path d="M4 12a8 8 0 1 0 2.4-5.7L4 8.6"/><path d="M4 4v4.6h4.6M12 8v4.5l3 1.8"/>',
+    vista1: '<rect x="6" y="4" width="12" height="16" rx="2"/>',
+    vista2: '<rect x="3" y="5" width="8" height="14" rx="1.5"/><rect x="13" y="5" width="8" height="14" rx="1.5"/>',
+    vista4: '<rect x="3.5" y="3.5" width="7.5" height="7.5" rx="1.5"/><rect x="13" y="3.5" width="7.5" height="7.5" rx="1.5"/><rect x="3.5" y="13" width="7.5" height="7.5" rx="1.5"/><rect x="13" y="13" width="7.5" height="7.5" rx="1.5"/>',
+    vistaT: '<path d="M4 5h4M10 5h4M16 5h4M4 12h4M10 12h4M16 12h4M4 19h4M10 19h4M16 19h4"/>',
+    izq: '<path d="M15 5l-7 7 7 7"/>',
+    der: '<path d="M9 5l7 7-7 7"/>',
+    fuego: '<path d="M12 21c-4 0-6.5-2.6-6.5-6.2 0-3.3 2.4-5 3.6-7.8.7 1.8 1.6 2.7 2.6 3 0-3 1.2-5.6 3.3-7 0 3.6 3.5 5.6 3.5 10.6 0 4.6-3 7.4-6.5 7.4z"/>',
+    estrella: '<path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8L3.5 9.7l5.9-.8z"/>',
 };
 const ico = (n, cls = 'ico-in') => `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONOS[n] || ''}</svg>`;
+const insignia = r => r ? `<span class="insignia r-${r}">${NOMBRE_RANGO[r] || r}</span>` : '';
 
-const bs = n => new Intl.NumberFormat('es-VE', { maximumFractionDigits: 2 }).format(n) + ' Bs';
+const bs = n => new Intl.NumberFormat('es-VE', { maximumFractionDigits: 2 }).format(n || 0) + ' Bs';
 const escHTML = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const mmss = s => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
-// Cartas en miniatura (las N cartas de un cartón)
+// Monto que sube contando (para los premios)
+function contarHasta(el, valor, ms = 1100) {
+    const desde = Number(el.dataset.valor || 0);
+    el.dataset.valor = valor;
+    if (desde === valor || matchMedia('(prefers-reduced-motion: reduce)').matches) { el.textContent = bs(valor); return; }
+    const t0 = performance.now();
+    const paso = t => {
+        const k = Math.min(1, (t - t0) / ms), e = 1 - Math.pow(1 - k, 3);
+        el.textContent = bs(Math.round(desde + (valor - desde) * e));
+        if (k < 1) requestAnimationFrame(paso);
+    };
+    requestAnimationFrame(paso);
+}
+
+// Cartas en miniatura (las N cartas de un cartón), con marca de agua
 function miniCartasHTML(cartas) {
     return `<div class="minis minis-${cartas.length}">` + cartas.map(nums =>
         `<div class="mini-carta"><div class="mc-h">${[...LETRAS].map(l => `<b>${l}</b>`).join('')}</div><div class="mc-g">` +
