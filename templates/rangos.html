@@ -6,7 +6,7 @@
     <section class="panel panel-oro">
         <div class="etiqueta-chica">MIENTRAS MÁS JUEGAS, MÁS GANAS</div>
         <h1 class="mont" style="margin:4px 0 6px">RANGOS Y BENEFICIOS</h1>
-        <p class="sub" style="margin:0">Sumas puntos cada vez que juegas. Al llegar a cada rango desbloqueas beneficios: más cartones apartados, más tiempo para pagar, cartones de regalo, descuentos y fiado.</p>
+        <p class="sub" style="margin:0">Sumas puntos cada vez que juegas. Al llegar a cada rango desbloqueas beneficios: más cartones apartados, más tiempo para pagar, cartones de regalo, descuentos y Crédito KyD.</p>
         {% if info %}
         <div class="mi-rango-venta" style="margin:14px 0 0">
             <span>Tu rango {{ insignia(info.rango, info.nombre) }}</span><span><b>{{ info.puntos }}</b> puntos</span>
@@ -28,7 +28,7 @@
                 <li><span>Tiempo para pagar</span><b>{{ b.minutos }} min</b></li>
                 <li><span>Cartones de regalo al mes</span><b>{{ b.regalos or '—' }}</b></li>
                 <li><span>Descuento</span><b>{{ b.descuento ~ ' %' if b.descuento else '—' }}</b></li>
-                <li><span>Fiado por semana</span><b>{{ b.fiado ~ ' cartón(es)' if b.fiado else '—' }}</b></li>
+                <li><span>Crédito KyD por semana</span><b>{{ b.fiado ~ ' cartón(es)' if b.fiado else '—' }}</b></li>
                 <li><span>Prioridad al cobrar premios</span><b>{{ {'bronce': 'Normal', 'plata': 'Alta', 'oro': 'Muy alta', 'platino': 'Primero'}[r] }}</b></li>
             </ul>
         </section>
@@ -48,7 +48,7 @@
             <tr><td>Responder una encuesta</td><td>+{{ conf.puntos.encuesta }}</td></tr>
             <tr><td>Guardar tu pago móvil para premios</td><td>+{{ conf.puntos.perfil }}</td></tr>
             <tr class="neg"><td>{{ conf.inactividad_dias }} días sin jugar</td><td>{{ conf.puntos.inactividad }}</td></tr>
-            <tr class="neg"><td>Cada día de fiado vencido</td><td>{{ conf.puntos.fiado_dia }}</td></tr>
+            <tr class="neg"><td>Cada día de Crédito KyD vencido</td><td>{{ conf.puntos.fiado_dia }}</td></tr>
             <tr class="neg"><td>Pago falso (y una advertencia)</td><td>{{ conf.puntos.fraude }}</td></tr>
         </table>
         <p class="sub" style="margin:12px 0 0">Los cartones de regalo se entregan el día 1 de cada mes según tu rango y vencen a fin de mes. El descuento no se suma a las promociones: se te aplica lo que más te convenga.</p>

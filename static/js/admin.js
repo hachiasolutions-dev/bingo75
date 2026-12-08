@@ -244,23 +244,56 @@
         amarilla: { activa: $('cat-amarilla-on').checked }, azul: { activa: $('cat-azul-on').checked }, roja: { activa: $('cat-roja-on').checked },
     } })));
 
-    // ---------- Encuesta ----------
+    // ---------- Encuestas múltiples (2 a 6 opciones + ocultar/mostrar votos) ----------
+    function pintarOpsEnc(valores = ['', '']) {
+        const cont = $('enc-ops');
+        cont.innerHTML = valores.map((v, i) => `<div style="display:flex; gap:6px; align-items:center">
+            <input class="enc-op-in" maxlength="60" value="${esc(v)}" placeholder="Opción ${i + 1}">
+            ${valores.length > 2 ? `<button class="btn-x enc-del-op" data-i="${i}" type="button" title="Quitar">×</button>` : ''}
+        </div>`).join('');
+        $('enc-add-op').hidden = valores.length >= 6;
+    }
+    pintarOpsEnc(['', '', '']);
+    $('enc-add-op').addEventListener('click', () => {
+        const vals = [...document.querySelectorAll('.enc-op-in')].map(x => x.value);
+        if (vals.length < 6) { vals.push(''); pintarOpsEnc(vals); }
+    });
+    $('enc-ops').addEventListener('click', e => {
+        const b = e.target.closest('.enc-del-op'); if (!b) return;
+        const vals = [...document.querySelectorAll('.enc-op-in')].map(x => x.value);
+        vals.splice(Number(b.dataset.i), 1);
+        pintarOpsEnc(vals);
+    });
     async function cargarEncuestaAdmin() {
         const j = await (await fetch('/admin/api/encuesta')).json();
-        const e = j.encuesta;
-        $('enc-actual').innerHTML = !e ? '<p class="sub">Todavía no hay encuestas.</p>' :
-            `<div class="enc-res"><div class="enc-res-cab"><b>${esc(e.pregunta)}</b><span class="est ${e.activa ? 'ok' : 'res'}">${e.activa ? 'Abierta' : 'Cerrada'}</span></div>` +
-            e.opciones.map(o => { const n = e.votos[o.id] || 0, p = e.total ? Math.round(n / e.total * 100) : 0;
-                return `<div class="enc-res-fila"><span>${esc(o.texto)}</span><span class="enc-barra"><i style="width:${p}%"></i></span><b>${n}</b></div>`; }).join('') +
-            `<div class="sub" style="margin:6px 0 0">${e.total} voto${e.total === 1 ? '' : 's'}</div></div>`;
+        const lista = j.encuestas || (j.encuesta ? [j.encuesta] : []);
+        $('enc-actual').innerHTML = !lista.length ? '<p class="sub">Todavía no hay encuestas.</p>' : lista.map(e =>
+            `<div class="enc-res" style="margin-bottom:10px">
+                <div class="enc-res-cab"><b>${esc(e.pregunta)}</b><span class="est ${e.activa ? 'ok' : 'res'}">${e.activa ? 'Abierta' : 'Cerrada'}</span></div>` +
+            e.opciones.map(o => { const n = (e.votos || {})[o.id] || 0, p = e.total ? Math.round(n / e.total * 100) : 0;
+                return `<div class="enc-res-fila"><span>${esc(o.texto)}</span><span class="enc-barra"><i style="width:${p}%"></i></span><b>${p}% (${n})</b></div>`; }).join('') +
+            `<div class="sub" style="margin:6px 0 8px">${e.total || 0} voto${e.total === 1 ? '' : 's'} · Clientes ven: <b>${e.mostrar_votos ? '% y votos' : 'solo %'}</b></div>
+             <div class="fila-btns">
+                <button class="btn" data-enc-votos="${e.id}" type="button" style="padding:6px 10px; font-size:0.75rem">${e.mostrar_votos ? 'Ocultar votos' : 'Mostrar votos'}</button>
+                ${e.activa ? `<button class="btn btn-rojo" data-enc-cerrar="${e.id}" type="button" style="padding:6px 10px; font-size:0.75rem">Cerrar</button>` : ''}
+             </div></div>`).join('');
     }
+    $('enc-actual').addEventListener('click', async e => {
+        const tv = e.target.closest('[data-enc-votos]');
+        if (tv) { msg('msg-enc', await postJSON('/admin/api/encuesta', { accion: 'toggle_votos', id: Number(tv.dataset.encVotos) })); cargarEncuestaAdmin(); return; }
+        const ce = e.target.closest('[data-enc-cerrar]');
+        if (ce) { msg('msg-enc', await postJSON('/admin/api/encuesta', { accion: 'cerrar', id: Number(ce.dataset.encCerrar) })); cargarEncuestaAdmin(); }
+    });
     $('enc-publicar').addEventListener('click', async () => {
         const ops = [...document.querySelectorAll('.enc-op-in')].map(x => x.value.trim()).filter(Boolean);
-        if (!confirm('¿Publicar esta encuesta? Si hay una abierta, se cierra.')) return;
-        msg('msg-enc', await postJSON('/admin/api/encuesta', { accion: 'crear', pregunta: $('enc-preg').value, opciones: ops }));
-        cargarEncuestaAdmin();
+        const j = await postJSON('/admin/api/encuesta', { accion: 'crear', pregunta: $('enc-preg').value, opciones: ops, mostrar_votos: $('enc-mostrar-votos').checked });
+        msg('msg-enc', j);
+        if (j.ok) { $('enc-preg').value = ''; pintarOpsEnc(['', '', '']); cargarEncuestaAdmin(); }
     });
-    $('enc-cerrar').addEventListener('click', async () => { msg('msg-enc', await postJSON('/admin/api/encuesta', { accion: 'cerrar' })); cargarEncuestaAdmin(); });
+    $('enc-cerrar').addEventListener('click', async () => {
+        if (!confirm('¿Cerrar todas las encuestas activas?')) return;
+        msg('msg-enc', await postJSON('/admin/api/encuesta', { accion: 'cerrar' })); cargarEncuestaAdmin();
+    });
 
     $('btn-generar').addEventListener('click', async () => {
         const j = await postJSON('/admin/api/cartones/generar', { cantidad: Number($('gen-cantidad').value), categoria: $('gen-cat').value });
@@ -283,6 +316,8 @@
                     <div class="pi-monto mont">${bs(p.monto)}</div>
                     <div><b>@${esc(p.usuario)}</b> · ${esc(p.nombre)} · <a href="${wa}" target="_blank" rel="noopener">${esc(p.telefono)}</a></div>
                     <div class="sub" style="margin:4px 0 0">Ref. <b>${esc(p.referencia)}</b> · ${esc(p.banco)}${p.telefono_pago ? ' · desde ' + esc(p.telefono_pago) : ''} · ${esc(p.creado)}</div>
+                    ${p.ref_duplicada ? '<div class="alerta-dup">⚠ REFERENCIA REPETIDA: este número ya apareció en otro pago.</div>' : ''}
+                    ${p.comprobante_url ? `<div style="margin-top:6px"><a class="btn btn-mini" href="${p.comprobante_url}" target="_blank" rel="noopener">Ver comprobante</a></div>` : ''}
                     <div class="chips" style="margin-top:6px">${p.seriales.map(s => `<span class="chip">${esc(s)}</span>`).join('')}</div>
                     ${p.detalle || p.regalos || p.rapido ? `<div class="sub" style="margin:6px 0 0">${p.detalle ? 'Precio: ' + esc(p.detalle) : ''}${p.rapido ? ' · pago rápido' : ''}${p.fraude ? ' · <b class="txt-rojo">FRAUDE</b>' : ''}</div>` : ''}
                     ${p.motivo ? `<div class="sub" style="margin:6px 0 0">Motivo: ${esc(p.motivo)}</div>` : ''}

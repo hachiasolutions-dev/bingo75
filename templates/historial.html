@@ -40,7 +40,7 @@
         $('m-titulo').textContent = `CANTO #${d.id}`;
         $('m-sub').textContent = `${(d.fecha || '').slice(0, 16)} · ${d.bolas.length} bolas · ${d.motivo || ''}`;
         const claves = new Set(d.ganadores.flatMap(g => (g.celdas || []).map(i => g.numeros ? g.numeros[i] : 0)));
-        $('m-bolas').innerHTML = d.bolas.map(n => `<span class="${claves.has(n) ? 'clave' : ''}">${n}</span>`).join('');
+        $('m-bolas').innerHTML = d.bolas.map(n => `<span class="${claves.has(n) ? 'clave' : ''}"><i>${letraDe(n)}</i>${n}</span>`).join('');
         const cont = $('m-cartas');
         cont.innerHTML = '';
         d.ganadores.forEach(g => {

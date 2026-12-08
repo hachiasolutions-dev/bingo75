@@ -1,0 +1,434 @@
+{% extends 'base.html' %}
+{% block titulo %}Bingo Flash KyD · En Vivo{% endblock %}
+{% from '_iconos.html' import icono %}
+{% block contenido %}
+<main class="contenedor flash-wrap">
+    <section class="panel panel-oro flash-head">
+        <div>
+            <span id="fl-estado" class="estado-tag espera">EN ESPERA</span>
+            <h1 class="mont" style="margin:6px 0 2px">BINGO FLASH KyD</h1>
+            <p class="sub" id="fl-sub" style="margin:0">Toca una línea libre (L1 a L15) para apartarla. Al confirmarse las 15 líneas, ¡el canto arranca automático!</p>
+            <div style="margin-top:8px; display:flex; gap:8px; flex-wrap:wrap">
+                <a id="fl-wa-btn" class="btn btn-mini btn-wa-grande" href="#" target="_blank" rel="noopener" hidden>{{ icono('whatsapp', 'ico-in') }} Grupo WhatsApp Flash</a>
+            </div>
+        </div>
+        <div class="flash-bola-box">
+            <div id="fl-bola" class="bola-actual vacia"><span class="l">·</span><span class="n">--</span></div>
+            <div class="flash-bola-meta">
+                <div class="ultimas" id="fl-ultimas"></div>
+                <div class="resumen-bolas" style="margin-top:6px; gap:6px; flex-wrap:wrap">
+                    <span id="fl-cnt">0 / 75 bolas</span>
+                    <div style="display:flex; gap:6px; flex-wrap:wrap">
+                        <button id="fl-sonido" class="toggle btn-voz" type="button"></button>
+                        <button id="fl-probar" class="toggle" type="button">Probar</button>
+                        <button id="btn-como-fl" class="toggle btn-ayuda" type="button">¿Cómo se juega?</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Selector de rondas en cola (actual + próximas) -->
+    <nav class="fl-rondas" id="fl-rondas" aria-label="Rondas de Bingo Flash"></nav>
+
+    <div class="flash-grid">
+        <section class="panel flash-tablero-panel">
+            <div class="cartones-head" style="margin-bottom:10px">
+                <h2 style="margin:0" id="fl-titulo-ronda">RONDA #1 · LÍNEAS L1 – L15</h2>
+                <div class="leyenda-venta" style="margin:0">
+                    <span class="lv libre">Libre</span>
+                    <span class="lv gris">Apartada</span>
+                    <span class="lv rev-fl">En revisión</span>
+                    <span class="lv mio-fl">Tuya</span>
+                </div>
+            </div>
+            <div class="fl-hdr">
+                <span></span>
+                <div class="fl-letra" id="fh-B">B</div>
+                <div class="fl-letra" id="fh-I">I</div>
+                <div class="fl-letra" id="fh-N">N</div>
+                <div class="fl-letra" id="fh-G">G</div>
+                <div class="fl-letra" id="fh-O">O</div>
+                <span></span>
+            </div>
+            {% for i in range(1, 16) %}
+            <div class="fl-linea" id="fl-l-{{ i }}" data-linea="{{ i }}">
+                <span class="fl-lid mont">L{{ i }}</span>
+                {% for n in lineas[i|string] %}
+                <div class="fl-num" id="fn-{{ n }}">{{ n }}</div>
+                {% endfor %}
+                <button type="button" class="fl-tag" id="ft-{{ i }}" data-linea="{{ i }}"></button>
+            </div>
+            {% endfor %}
+        </section>
+
+        <aside class="flash-side">
+            <section class="panel panel-oro">
+                <h2>PODIO Y PREMIOS</h2>
+                <div class="fl-premios-info" id="fl-premios-info"></div>
+                <div id="fl-podio" class="lista-premios" style="margin-top:10px"></div>
+            </section>
+            <section class="panel">
+                <h2>BOLAS CANTADAS</h2>
+                <div class="hist-bolas" id="fl-bolas-hist"></div>
+            </section>
+            <section class="panel">
+                <h2>RONDAS ANTERIORES</h2>
+                <div id="fl-historial" class="fl-hist"></div>
+            </section>
+        </aside>
+    </div>
+</main>
+
+<!-- Barra flotante de líneas apartadas en la ronda seleccionada -->
+<div class="seleccion" id="fl-sel" hidden>
+    <div class="sel-info">
+        <div><b id="fl-sel-ronda">Ronda #1</b> · <b id="fl-sel-cant">0</b> línea(s): <span id="fl-sel-lista"></span></div>
+        <div class="sel-vence">{{ icono('reloj', 'ico-in') }} Se liberan en <b id="fl-sel-vence">--:--</b></div>
+    </div>
+    <div class="sel-total mont" id="fl-sel-total">0 Bs</div>
+    <button class="btn btn-oro" id="fl-btn-pagar" type="button">PAGAR LÍNEAS</button>
+</div>
+
+<!-- Modal Pago Móvil Flash -->
+<div class="overlay" id="fl-modal-pago">
+    <div class="aviso pago">
+        <h2 id="fl-pago-tit">PAGO MÓVIL · BINGO FLASH</h2>
+        <div class="monto mont" id="fl-pago-monto">0 Bs</div>
+        <p class="sub">Paga el monto exacto y reporta la referencia <b>o</b> sube la foto del comprobante.</p>
+        <div class="datos-pm" id="fl-datos-pm"></div>
+        <div class="datos-pm" id="fl-sel-chips"></div>
+        <form id="fl-form-pago" enctype="multipart/form-data">
+            <div class="campo"><label>COMPROBANTE DE PAGO (foto opcional)</label><input type="file" name="comprobante" accept="image/*"></div>
+            <div class="campo"><label>BANCO DESDE EL QUE PAGASTE <small>(opcional si subes foto)</small></label><input name="banco" maxlength="60" placeholder="Ej: Banesco"></div>
+            <div class="campo"><label>NÚMERO DE REFERENCIA <small>(opcional si subes foto)</small></label><input name="referencia" inputmode="numeric" placeholder="Últimos 4 a 12 dígitos"></div>
+            <div class="campo"><label>TELÉFONO DESDE EL QUE PAGASTE (opcional)</label><input name="telefono_pago" inputmode="tel" placeholder="0414-1234567"></div>
+            <div class="msg-admin" id="fl-pago-msg"></div>
+            <div class="fila-btns" style="justify-content:center">
+                <button class="btn" type="button" id="fl-pago-cerrar">Volver</button>
+                <button class="btn btn-oro" type="submit" id="fl-btn-reportar">REPORTAR PAGO</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Popup ganador -->
+<div class="overlay" id="fl-aviso">
+    <div class="aviso">
+        <div class="icono">{{ icono('trofeo', 'ico-aviso') }}</div>
+        <h2>¡BINGO FLASH!</h2>
+        <p id="fl-aviso-txt" style="font-size:1.15rem; font-weight:900; color:var(--oro-claro)"></p>
+        <button class="btn btn-oro" type="button" onclick="document.getElementById('fl-aviso').classList.remove('on')">ENTENDIDO</button>
+    </div>
+</div>
+
+<!-- Popup animado: ¿Cómo se juega Bingo Flash? -->
+<div class="overlay" id="modal-como-fl">
+    <div class="aviso modal-como">
+        <div class="etiqueta-chica">GUÍA RÁPIDA</div>
+        <h2 class="mont" style="margin:4px 0 8px">¿CÓMO SE JUEGA BINGO FLASH?</h2>
+        <div class="como-demo demo-fl" aria-hidden="true">
+            <div class="como-fl-hdr"><span></span><span>B</span><span>I</span><span>N</span><span>G</span><span>O</span></div>
+            <div class="como-fl-row">
+                <span class="lid">L1</span>
+                <span class="fn f1">1</span><span class="fn f2">16</span><span class="fn f3">31</span><span class="fn f4">46</span><span class="fn f5">61</span>
+            </div>
+            <div class="como-pill">4/5 ¡A PIQUE! → 5/5 ¡1º LUGAR!</div>
+        </div>
+        <ol class="como-pasos">
+            <li><b>Elige tu línea (L1 a L15):</b> toca cualquier línea libre para apartarla. Si una ronda se llena, se habilita la siguiente arriba al instante.</li>
+            <li><b>Inicio automático:</b> apenas se confirman las 15 líneas de la ronda, el canto comienza automáticamente en vivo (y en el grupo de WhatsApp).</li>
+            <li><b>¡A pique y Podio!:</b> con 4/5 números suena <b>¡A pique!</b>. Las primeras líneas en completarse ganan <b>1º, 2º y 3º lugar</b>.</li>
+            <li><b>Letras completas (opcional):</b> cuando el admin las activa, también premian las columnas completas (B, I, N, G u O).</li>
+        </ol>
+        <button class="btn btn-oro btn-full" type="button" onclick="document.getElementById('modal-como-fl').classList.remove('on')">¡ENTENDIDO, A JUGAR!</button>
+    </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+(() => {
+    const $ = id => document.getElementById(id);
+    const colMap = { B: 0, I: 1, N: 2, G: 3, O: 4 };
+    const ICO_ON = '<svg class="ico-in" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a9 9 0 0 1 0 14"/></svg>';
+    const ICO_OFF = '<svg class="ico-in" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>';
+    let S = null, ultEv = null, venceAt = null, rondaVista = null, sonido = leerLS('b75:sonido', false);
+    const cola = []; let sonando = false;
+
+    function hablar(ruta) { if (!sonido) return; cola.push(ruta); sigAudio(); }
+    function sigAudio() {
+        if (sonando || !cola.length) return;
+        sonando = true;
+        const a = new Audio(cola.shift());
+        a.onended = a.onerror = () => { sonando = false; sigAudio(); };
+        a.play().catch(() => { sonando = false; sigAudio(); });
+    }
+    function pintarSonido() {
+        $('fl-sonido').innerHTML = sonido ? (ICO_ON + ' Voz: ON') : (ICO_OFF + ' Voz: OFF');
+        $('fl-sonido').classList.toggle('on', sonido);
+    }
+    $('fl-sonido').addEventListener('click', () => { sonido = !sonido; guardarLS('b75:sonido', sonido); pintarSonido(); });
+    $('fl-probar').addEventListener('click', () => {
+        if (!sonido) { sonido = true; guardarLS('b75:sonido', true); pintarSonido(); }
+        const n = (S && S.cantados.length) ? S.cantados[S.cantados.length - 1] : 75;
+        new Audio(`/static/audio/${n}.mp3`).play().then(() => avisoToast(`Probando voz (${etiqueta(n)})`)).catch(() => avisoToast('Sube el volumen del teléfono.'));
+    });
+    $('btn-como-fl').addEventListener('click', () => $('modal-como-fl').classList.add('on'));
+    $('modal-como-fl').addEventListener('click', e => { if (e.target.id === 'modal-como-fl') e.currentTarget.classList.remove('on'); });
+    pintarSonido();
+
+    let wakeLock = null;
+    async function syncWake() {
+        const quiere = !!(S && S.en_vivo && !document.hidden);
+        if (quiere && !wakeLock && 'wakeLock' in navigator) {
+            try { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release', () => { wakeLock = null; }); } catch (e) { }
+        } else if (!quiere && wakeLock) {
+            try { await wakeLock.release(); } catch (e) { } wakeLock = null;
+        }
+    }
+
+    function rondaActualObj() {
+        const lista = (S && S.rondas) || [];
+        if (!lista.length) return null;
+        let obj = lista.find(r => r.num === rondaVista);
+        if (!obj) { obj = lista.find(r => r.activa) || lista[0]; rondaVista = obj.num; }
+        return obj;
+    }
+
+    function pintar() {
+        if (!S) return;
+        const cfg = S.config || {};
+        const rondas = S.rondas || [];
+        const R = rondaActualObj();
+        if (!R) return;
+        const venta = R.venta || {};
+        const esActiva = R.num === S.ronda_activa;
+        const cantados = R.cantados || [];
+        const ganadores = R.ganadores || [];
+        const tension = R.tension || [];
+
+        document.body.classList.toggle('en-vivo', !!S.en_vivo);
+        const tag = $('fl-estado');
+        tag.textContent = S.en_vivo ? `● RONDA #${S.ronda_activa} EN VIVO` : `RONDA #${S.ronda_activa} EN VENTA`;
+        tag.className = 'estado-tag ' + (S.en_vivo ? 'vivo' : 'espera');
+        $('fl-sub').textContent = cfg.proximo_texto
+            ? `Próximo canto: ${cfg.proximo_texto} · Al confirmarse las 15 líneas arranca automático`
+            : `${cfg.precio_linea ? bs(cfg.precio_linea) + ' por línea · ' : ''}Hasta ${cfg.max_ganadores || 3} premio(s)${cfg.jugar_letras ? ' + Letras' : ''} · Arranca automático al llenar 15/15`;
+
+        const waBtn = $('fl-wa-btn');
+        waBtn.hidden = !cfg.whatsapp_url;
+        if (cfg.whatsapp_url) waBtn.href = cfg.whatsapp_url;
+
+        // Pestañas de rondas (actual + próximas)
+        $('fl-rondas').innerHTML = rondas.map(r => {
+            const et = r.estado === 'jugando' ? '● En vivo' : (r.libres === 0 ? `Llena (${r.confirmadas}/15)` : `${r.libres} libre${r.libres === 1 ? '' : 's'}`);
+            return `<button type="button" class="fl-rtab ${r.num === R.num ? 'on' : ''} ${r.estado === 'jugando' ? 'vivo' : ''}" data-ronda="${r.num}">
+                <b>Ronda #${r.num}</b><span>${et}</span></button>`;
+        }).join('');
+        $('fl-titulo-ronda').textContent = `RONDA #${R.num} · ${R.estado === 'jugando' ? 'EN VIVO' : (R.libres ? R.libres + ' LIBRES' : 'LLENA (' + R.confirmadas + '/15 CONFIRMADAS)')}`;
+
+        const ult = (S.cantados || [])[S.cantados.length - 1];
+        const ba = $('fl-bola');
+        ba.classList.toggle('vacia', !ult);
+        ba.querySelector('.l').textContent = ult ? letraDe(ult) : '·';
+        ba.querySelector('.n').textContent = ult || '--';
+        $('fl-ultimas').innerHTML = (S.cantados || []).slice(-6, -1).reverse().map(n => `<div class="bolita"><i>${letraDe(n)}</i><b>${n}</b></div>`).join('');
+        $('fl-cnt').textContent = `${(S.cantados || []).length} / 75 bolas`;
+        $('fl-bolas-hist').innerHTML = cantados.map(n => `<span class="${n === cantados[cantados.length - 1] ? 'clave' : ''}"><i>${letraDe(n)}</i>${n}</span>`).join('') || '<span class="sub">Esperando primera bola…</span>';
+
+        const set = new Set(cantados);
+        const ultR = cantados[cantados.length - 1];
+        document.querySelectorAll('.fl-num').forEach(el => {
+            const n = Number(el.textContent);
+            el.classList.toggle('marcado', set.has(n));
+            el.classList.toggle('ultima', n === ultR);
+            el.classList.remove('gana');
+        });
+        document.querySelectorAll('.fl-letra').forEach(el => el.classList.remove('gana'));
+
+        for (let i = 1; i <= 15; i++) {
+            const k = String(i), ft = $('ft-' + i), row = $('fl-l-' + i);
+            const v = venta[k] || { estado: 'disponible', dueno: '', mio: false };
+            const g = ganadores.find(x => x.type === 'linea' && String(x.num_linea) === k);
+            const ap = tension.includes('T_LINEA_' + i) && !g;
+            row.classList.toggle('fl-libre', v.estado === 'disponible' && R.estado === 'venta');
+            row.classList.toggle('fl-mia', !!v.mio && v.estado !== 'reportado');
+            row.classList.toggle('fl-rev', v.estado === 'reportado');
+            if (g) {
+                ft.textContent = `${g.pos}º` + (g.dueno ? ` @${g.dueno}` : '');
+                ft.className = `fl-tag pos-${g.pos}`;
+                for (let j = 0; j < 5; j++) $('fn-' + (i + j * 15))?.classList.add('gana');
+            } else if (ap) {
+                ft.textContent = 'A PIQUE';
+                ft.className = 'fl-tag apique';
+            } else if (v.estado === 'disponible') {
+                ft.textContent = R.estado === 'venta' ? 'Apartar' : 'Libre';
+                ft.className = 'fl-tag libre';
+            } else if (v.estado === 'reservado') {
+                ft.textContent = v.mio ? 'Tuya · Pagar' : 'Apartada';
+                ft.className = 'fl-tag ' + (v.mio ? 'mia' : 'res');
+            } else if (v.estado === 'reportado') {
+                ft.textContent = v.mio ? 'Tu pago · Rev.' : 'En revisión';
+                ft.className = 'fl-tag pend';
+            } else {
+                ft.textContent = v.dueno ? '@' + v.dueno : 'Vendida';
+                ft.className = 'fl-tag ' + (v.mio ? 'mia' : 'dueno');
+            }
+        }
+        ganadores.filter(x => x.type === 'letra').forEach(g => {
+            $('fh-' + g.letra)?.classList.add('gana');
+            const idx = colMap[g.letra];
+            for (let r = 1; r <= 15; r++) $('fn-' + (idx * 15 + r))?.classList.add('gana');
+        });
+
+        const pr = cfg.premios || {}, maxG = cfg.max_ganadores || 3, info = [];
+        for (let i = 1; i <= maxG; i++) if (pr['p' + i]) info.push(`<span>${i}º: <b>${bs(pr['p' + i])}</b></span>`);
+        if (cfg.jugar_letras && pr.letra) info.push(`<span>Letra: <b>${bs(pr.letra)}</b></span>`);
+        if (cfg.precio_linea) info.push(`<span>Línea: <b>${bs(cfg.precio_linea)}</b></span>`);
+        $('fl-premios-info').innerHTML = info.join('');
+
+        $('fl-podio').innerHTML = ganadores.length ? ganadores.map((g, i) => `<div class="premio-item ganado">
+            <div class="num">${g.pos || g.letra || i + 1}</div>
+            <div><div class="t">${escHTML(g.label)}</div><div class="s">${g.type === 'letra' ? 'Letra completa' : 'Línea ganadora'}</div></div>
+            ${g.monto ? `<span class="monto">${bs(g.monto)}</span>` : ''}</div>`).join('')
+            : '<div class="sub">Esperando ganadores…</div>';
+
+        $('fl-historial').innerHTML = (S.historial || []).length ? S.historial.slice(0, 10).map(h =>
+            `<div class="deuda-item" style="margin-bottom:6px; padding:8px 10px"><div><b>Ronda #${h.num}</b> <span class="sub" style="margin:0">· ${escHTML(h.fecha)} · ${h.bolas} bolas</span>
+            <div class="sub" style="margin:3px 0 0">${(h.ganadores || []).map(escHTML).join(' · ') || 'Sin ganadores'}</div></div></div>`).join('')
+            : '<div class="sub">Aún no hay rondas guardadas.</div>';
+
+        const sel = R.mi_seleccion || [];
+        $('fl-sel').hidden = !sel.length;
+        if (sel.length) {
+            $('fl-sel-ronda').textContent = `Ronda #${R.num}`;
+            $('fl-sel-cant').textContent = sel.length;
+            $('fl-sel-lista').textContent = sel.map(x => 'L' + x.linea).join(', ');
+            $('fl-sel-total').textContent = bs(R.total_sel);
+            venceAt = Date.now() + Math.min(...sel.map(x => x.vence_en || 0)) * 1000;
+        } else venceAt = null;
+    }
+
+    $('fl-rondas').addEventListener('click', e => {
+        const b = e.target.closest('[data-ronda]'); if (!b) return;
+        rondaVista = Number(b.dataset.ronda);
+        pintar();
+    });
+
+    setInterval(() => {
+        if (!venceAt) return;
+        const s = Math.max(0, (venceAt - Date.now()) / 1000);
+        $('fl-sel-vence').textContent = mmss(s);
+        if (s <= 0) { venceAt = null; fetch('/api/flash/estado').then(r => r.json()).then(aplicar); }
+    }, 500);
+
+    document.querySelector('.flash-tablero-panel').addEventListener('click', async e => {
+        const el = e.target.closest('[data-linea]'); if (!el || !S) return;
+        const R = rondaActualObj(); if (!R) return;
+        const k = el.dataset.linea, v = (R.venta || {})[k];
+        if (!v) return;
+        if (v.mio && v.estado === 'reservado') { abrirPagoFlash(); return; }
+        if (v.estado !== 'disponible') { avisoToast(`Ronda #${R.num} · Línea L${k}: ${v.dueno ? 'de @' + v.dueno : v.estado}`); return; }
+        if (R.estado !== 'venta') { avisoToast('Esta ronda ya comenzó. Elige la siguiente ronda arriba para apartar.'); return; }
+        if (!window.LOGUEADO) { location.href = '/login?next=/flash'; return; }
+        const j = await postJSON('/api/flash/reservar', { linea: k, ronda: R.num });
+        avisoToast(j.mensaje || (j.ok ? `Ronda #${R.num} · Línea L${k} apartada` : 'No se pudo apartar'));
+        fetch('/api/flash/estado').then(r => r.json()).then(aplicar);
+    });
+
+    function abrirPagoFlash() {
+        const R = rondaActualObj();
+        if (!R || !(R.mi_seleccion || []).length) return;
+        const pm = S.pago_movil;
+        $('fl-pago-tit').textContent = `PAGO MÓVIL · RONDA #${R.num}`;
+        $('fl-pago-monto').textContent = bs(R.total_sel);
+        $('fl-datos-pm').innerHTML = pm ? [
+            ['Banco', pm.banco], ['Teléfono', pm.telefono], ['Cédula / RIF', pm.cedula], ['Titular', pm.titular],
+        ].map(([k, v]) => `<div class="dpm"><span>${k}</span><b>${escHTML(v)}</b><button type="button" class="copiar" data-v="${escHTML(v)}">Copiar</button></div>`).join('')
+            : '<p class="sub">El pago móvil no está configurado todavía.</p>';
+        $('fl-sel-chips').innerHTML = `<div class="dpm sel-lista"><span>Líneas</span><b>${R.mi_seleccion.map(x => `<span class="chip-sel">L${x.linea} <a href="#" data-fl-soltar="${x.linea}" title="Quitar">×</a></span>`).join(' ')}</b></div>`;
+        $('fl-pago-msg').textContent = '';
+        $('fl-modal-pago').classList.add('on');
+    }
+    $('fl-btn-pagar').addEventListener('click', abrirPagoFlash);
+    $('fl-pago-cerrar').addEventListener('click', () => $('fl-modal-pago').classList.remove('on'));
+    $('fl-modal-pago').addEventListener('click', async e => {
+        const cp = e.target.closest('.copiar');
+        if (cp) { try { await navigator.clipboard.writeText(cp.dataset.v); cp.textContent = 'Copiado'; } catch (er) { } return; }
+        const so = e.target.closest('[data-fl-soltar]');
+        if (so) {
+            e.preventDefault();
+            const R = rondaActualObj();
+            await postJSON('/api/flash/soltar', { linea: so.dataset.flSoltar, ronda: R ? R.num : undefined });
+            const st = await (await fetch('/api/flash/estado')).json();
+            aplicar(st);
+            const R2 = rondaActualObj();
+            if (R2 && (R2.mi_seleccion || []).length) abrirPagoFlash(); else $('fl-modal-pago').classList.remove('on');
+        }
+    });
+    $('fl-form-pago').addEventListener('submit', async e => {
+        e.preventDefault();
+        const R = rondaActualObj();
+        const fd = new FormData(e.target);
+        if (R) fd.set('ronda', String(R.num));
+        const btn = $('fl-btn-reportar'); btn.disabled = true;
+        let j = { ok: false, mensaje: 'Error de conexión' };
+        try {
+            const r = await fetch('/api/flash/pagar', { method: 'POST', headers: { 'X-CSRF': CSRF }, body: fd });
+            j = await r.json();
+        } catch (er) { }
+        btn.disabled = false;
+        $('fl-pago-msg').textContent = j.mensaje || '';
+        $('fl-pago-msg').className = 'msg-admin ' + (j.ok ? 'ok' : 'error');
+        if (j.ok) {
+            e.target.reset();
+            fetch('/api/flash/estado').then(r => r.json()).then(aplicar);
+            setTimeout(() => $('fl-modal-pago').classList.remove('on'), 1400);
+        }
+    });
+
+    function procesarEventos() {
+        const nuevos = (S.eventos || []).filter(e => e.id > ultEv);
+        for (const e of nuevos) {
+            if (e.tipo === 'bola') hablar(`/static/audio/${e.numero}.mp3`);
+            else if (e.tipo === 'auto_lleno') avisoToast(`¡Ronda #${e.ronda_num} completa (15/15)! El canto inicia en 5 segundos…`);
+            else if (e.tipo === 'tension') {
+                avisoToast(e.texto);
+                hablar(`/static/audio/flash/${e.audio}.mp3`);
+                try { if (navigator.vibrate) navigator.vibrate([80, 60, 80]); } catch (er) { }
+            } else if (e.tipo === 'ganador' && e.ganador) {
+                hablar(`/static/audio/flash/${e.ganador.audio_win}.mp3`);
+                $('fl-aviso-txt').textContent = e.ganador.label + (e.ganador.monto ? ' · ' + bs(e.ganador.monto) : '');
+                $('fl-aviso').classList.add('on');
+                setTimeout(() => $('fl-aviso').classList.remove('on'), 4500);
+                try { if (navigator.vibrate) navigator.vibrate([120, 60, 120, 60, 180]); } catch (er) { }
+            }
+        }
+        if ((S.eventos || []).length) ultEv = Math.max(ultEv, ...S.eventos.map(e => e.id));
+    }
+
+    function aplicar(nuevo) {
+        S = nuevo;
+        if (ultEv === null) ultEv = (S.eventos || []).length ? Math.max(...S.eventos.map(e => e.id)) : 0;
+        pintar();
+        procesarEventos();
+        syncWake();
+    }
+
+    let es = null;
+    function conectar() {
+        if (es) { try { es.close(); } catch (e) { } }
+        es = new EventSource('/flash/stream');
+        es.onmessage = ev => aplicar(JSON.parse(ev.data));
+    }
+    document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) {
+            fetch('/api/flash/estado').then(r => r.json()).then(aplicar).catch(() => {});
+            if (!es || es.readyState === 2) conectar();
+        }
+        syncWake();
+    });
+    fetch('/api/flash/estado').then(r => r.json()).then(j => { aplicar(j); conectar(); });
+})();
+</script>
+{% endblock %}

@@ -5,3 +5,5 @@ demo_credenciales.txt
 *.db-wal
 *.db-shm
 .claude/
+backups/
+comprobantes/

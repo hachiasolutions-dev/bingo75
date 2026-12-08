@@ -9,6 +9,7 @@
     let venceAt = null;
     let ventaVersion = null;
     let verApartados = leerLS('b75:ver-apartados', true);
+    let soloDisp = leerLS('b75:solo-disp', false);
     let cat = leerLS('b75:color', 'amarilla');
     const CAT_DESC = { amarilla: 'Fijas', azul: 'Nuevas cada lunes', roja: 'Arma la tuya' };
     const PROPIAS = ['roja'];
@@ -67,10 +68,11 @@
         }
     }
     function pintarPremios() {
-        const lista = (V.premios || []).filter(p => p.id !== 'acumulado' || p.monto > 0);
+        const lista = (V.premios || []).filter(p => p.id !== 'acumulado' || (p.monto > 0 || p.estimado > 0));
         $('premios-venta').hidden = !lista.length;
         const firma = lista.map(p => p.id + (p.figura || '')).join('|');
-        $('pv-modo').innerHTML = V.modo_premios === 'fijo' ? 'Montos fijos' : '<span class="vivo"></span> Crecen con cada cartón vendido';
+        const esFijo = V.modo_premios === 'fijo';
+        $('pv-modo').innerHTML = esFijo ? 'Montos fijos' : '<span class="vivo"></span> Crecen con cada cartón vendido';
         if (firma !== firmaPremios) {
             firmaPremios = firma;
             const miCiclo = ++ciclo;
@@ -78,10 +80,25 @@
                 <div class="ps-nombre">${escHTML(p.nombre)}</div>
                 <div class="ps-tablero">${[...Array(25).keys()].map(i => `<i class="${i === CENTRO ? 'c' : ''}"></i>`).join('')}</div>
                 <div class="ps-fig"></div><div class="ps-cuenta"></div>
-                <div class="ps-monto" data-valor="0">${bs(0)}</div></div>`).join('');
+                <div class="ps-monto" data-valor="0">${bs(0)}</div>
+                <div class="ps-est"></div></div>`).join('');
             lista.forEach(p => animarPremio(document.querySelector(`.ps-item[data-p="${p.id}"]`), p, miCiclo));
         }
-        lista.forEach(p => { const el = document.querySelector(`.ps-item[data-p="${p.id}"] .ps-monto`); if (el) contarHasta(el, Math.round(p.monto || 0)); });
+        lista.forEach(p => {
+            const card = document.querySelector(`.ps-item[data-p="${p.id}"]`);
+            if (!card) return;
+            const el = card.querySelector('.ps-monto');
+            const estEl = card.querySelector('.ps-est');
+            const real = Math.round(p.monto || 0);
+            const est = Math.round(p.estimado || 0);
+            const mostrarVal = real > 0 ? real : (!esFijo && est > 0 ? est : 0);
+            if (el) contarHasta(el, mostrarVal);
+            if (estEl) {
+                if (!esFijo && p.id !== 'acumulado') {
+                    estEl.textContent = real > 0 && est > real ? `Meta: ${bs(est)}` : (real === 0 && est > 0 ? 'Estimado con meta' : '');
+                } else estEl.textContent = '';
+            }
+        });
     }
     // Interacción: la tarjeta se inclina siguiendo el dedo o el ratón y una luz la sigue
     $('premios-strip').addEventListener('pointermove', e => {
@@ -107,6 +124,7 @@
         const propia = PROPIAS.includes(cat);
         $('titulo-grid').textContent = propia ? 'TUS CARTONES APARTADOS' : 'CARTONES DISPONIBLES';
         $('leyenda-venta').hidden = propia;
+        if ($('azar-box')) $('azar-box').hidden = propia;
     }
     function pintarCabecera() {
         $('precio').textContent = bs(V.precio);
@@ -126,13 +144,21 @@
             $('meta-falta').textContent = falta ? `¡Faltan ${falta} para empezar el canto!` : '¡Meta cumplida! Empieza el canto';
         }
         $('nota-canto').hidden = !V.en_canto;
+        const cr = V.campana_ref;
+        if ($('campana-ref')) {
+            const on = !!(cr && cr.campana_activa);
+            $('campana-ref').hidden = !on;
+            if (on) {
+                $('campana-ref').innerHTML = `${ico('regalo')} <b>${escHTML(cr.titulo || '¡Promoción Invita y Gana activa!')}</b> · <a href="/perfil">Ver mi código de invitación</a>`;
+            }
+        }
         const yo = V.yo;
         $('mi-rango').hidden = !yo;
         if (yo) {
             $('mi-rango').innerHTML = `<span>Tu rango ${insignia(yo.rango)}</span><span>Apartas hasta <b>${yo.apartar}</b> a la vez</span>`
                 + `<span><b>${yo.minutos} min</b> para pagar</span>` + (yo.descuento ? `<span><b>${yo.descuento} %</b> de descuento</span>` : '')
                 + (yo.regalos ? `<span>${ico('trofeo')} <b>${yo.regalos}</b> cartón(es) de regalo</span>` : '')
-                + (yo.fiado_semana ? `<span>Fiado: <b>${yo.fiado_usado}/${yo.fiado_semana}</b> esta semana</span>` : '')
+                + (yo.fiado_semana ? `<span>Crédito KyD: <b>${yo.fiado_usado}/${yo.fiado_semana}</b> esta semana</span>` : '')
                 + `<a href="/rangos">Ver rangos y beneficios</a>`;
         }
     }
@@ -145,10 +171,19 @@
         pintarCats();
         pintarCabecera();
         pintarRoja();
-        const filtro = $('buscar').value.trim().toUpperCase();
+        const crudo = $('buscar').value.trim().toUpperCase();
+        // Búsqueda múltiple: separa por espacios, comas o rayas (sin partir prefijos AM-, AZ-, R-)
+        const terminos = crudo
+            ? crudo.replace(/([A-Z]+)-(\d+)/g, '$1_$2').split(/[\s,;-]+/).map(t => t.replace(/_/g, '-')).filter(Boolean)
+            : [];
         const deCat = V.cartones.filter(c => c.categoria === cat);
         const libres = deCat.filter(c => c.estado === 'disponible').length;
-        const lista = deCat.filter(c => (!filtro || c.serial.includes(filtro)) && (verApartados || c.estado === 'disponible' || c.mio));
+        const coincide = serial => !terminos.length || terminos.some(t => serial.includes(t));
+        const lista = deCat.filter(c => {
+            if (!coincide(c.serial)) return false;
+            if (soloDisp) return c.estado === 'disponible' || c.mio;
+            return verApartados || c.estado === 'disponible' || c.mio;
+        });
         $('cnt-disp').textContent = PROPIAS.includes(cat) ? '' : `(${libres} libres)`;
         $('sin-disp').hidden = lista.length > 0 || PROPIAS.includes(cat);
         $('sin-disp').textContent = 'No quedan cartones de este color por ahora.';
@@ -191,7 +226,7 @@
 
     function bloqueo() {
         if (V && V.yo && V.yo.vetado) return 'Tu cuenta está suspendida. Comunícate con el administrador.';
-        if (V && V.yo && V.yo.bloqueado) return 'Tienes un fiado vencido. Págalo para volver a jugar.';
+        if (V && V.yo && V.yo.bloqueado) return 'Tienes un saldo de Crédito KyD vencido. Págalo para volver a jugar.';
         return null;
     }
     $('grid').addEventListener('click', async e => {
@@ -338,39 +373,61 @@
     });
     cargarDisenos();
 
-    // ---------- Encuesta ----------
+    // ---------- Encuestas múltiples ----------
     async function cargarEncuesta() {
         const j = await (await fetch('/api/encuesta')).json();
-        pintarEncuesta(j.encuesta);
+        pintarEncuestas(j.encuestas || (j.encuesta ? [j.encuesta] : []));
     }
-    function pintarEncuesta(e) {
+    function pintarEncuestas(lista) {
         const caja = $('encuesta');
-        caja.hidden = !e;
-        if (!e) return;
-        const votado = !!e.mi_voto;
-        caja.innerHTML = `<div class="etiqueta-chica">ENCUESTA · +${e.puntos} PUNTOS POR RESPONDER</div><h2 class="enc-preg">${escHTML(e.pregunta)}</h2>
-            <div class="enc-ops">${e.opciones.map(o => {
-                const n = votado ? (e.votos[o.id] || 0) : 0, pct = votado && e.total ? Math.round(n / e.total * 100) : 0;
-                return `<button type="button" class="enc-op ${e.mi_voto === o.id ? 'mio' : ''}" data-op="${escHTML(o.id)}" ${votado ? 'disabled' : ''}>
-                    <span class="enc-txt">${escHTML(o.texto)}</span>
-                    ${votado ? `<span class="enc-barra"><i style="width:${pct}%"></i></span><span class="enc-pct">${pct} % · ${n} voto${n === 1 ? '' : 's'}</span>` : '<span class="enc-votar">Votar</span>'}
-                </button>`;
-            }).join('')}</div>
-            <p class="sub" style="margin:10px 0 0">${votado ? `Gracias por votar · ${e.total} voto${e.total === 1 ? '' : 's'} en total` : (window.LOGUEADO ? 'Un voto por cuenta.' : 'Inicia sesión para votar.')}</p>`;
+        caja.hidden = !lista || !lista.length;
+        if (!lista || !lista.length) return;
+        caja.innerHTML = lista.map(e => {
+            const votado = !!e.mi_voto;
+            const mostrarVotos = !!e.mostrar_votos;
+            return `<div class="enc-bloque" data-eid="${e.id}">
+                <div class="etiqueta-chica">ENCUESTA ACTIVA · +${e.puntos} PUNTOS POR RESPONDER</div>
+                <h2 class="enc-preg">${escHTML(e.pregunta)}</h2>
+                <div class="enc-ops">${e.opciones.map(o => {
+                    const pct = votado && e.porcentajes ? (e.porcentajes[o.id] || 0) : 0;
+                    const n = votado && e.votos ? (e.votos[o.id] || 0) : 0;
+                    const detalle = mostrarVotos ? `${pct} % · ${n} voto${n === 1 ? '' : 's'}` : `${pct} %`;
+                    return `<button type="button" class="enc-op ${e.mi_voto === o.id ? 'mio' : ''}" data-eid="${e.id}" data-op="${escHTML(o.id)}" ${votado ? 'disabled' : ''}>
+                        <span class="enc-txt">${escHTML(o.texto)}</span>
+                        ${votado ? `<span class="enc-barra"><i style="width:${pct}%"></i></span><span class="enc-pct">${detalle}</span>` : '<span class="enc-votar">Votar</span>'}
+                    </button>`;
+                }).join('')}</div>
+                <p class="sub" style="margin:8px 0 0">${votado
+                    ? (mostrarVotos ? `Gracias por votar · ${e.total} voto${e.total === 1 ? '' : 's'} en total` : 'Gracias por votar.')
+                    : (window.LOGUEADO ? 'Un voto por cuenta.' : 'Inicia sesión para votar.')}</p>
+            </div>`;
+        }).join('<hr class="enc-sep">');
     }
     $('encuesta').addEventListener('click', async e => {
         const b = e.target.closest('[data-op]'); if (!b || b.disabled) return;
         if (!window.LOGUEADO) { location.href = '/login?next=/comprar'; return; }
-        const j = await postJSON('/api/encuesta/votar', { opcion: b.dataset.op });
+        const j = await postJSON('/api/encuesta/votar', { encuesta_id: Number(b.dataset.eid), opcion: b.dataset.op });
         if (!j.ok) { avisoToast(j.mensaje); return; }
-        avisoToast(`¡Gracias! Ganaste +${j.encuesta.puntos} puntos`);
-        pintarEncuesta(j.encuesta);
+        avisoToast(`¡Gracias! Ganaste +${(j.encuesta || {}).puntos || 2} puntos`);
+        pintarEncuestas(j.encuestas || (j.encuesta ? [j.encuesta] : []));
+        if (window.revisarCuenta) window.revisarCuenta();
     });
 
     $('ver-mas').addEventListener('click', () => { mostrar += 24; pintar(); });
     $('buscar').addEventListener('input', () => { mostrar = 24; pintar(); });
+    $('solo-disp').checked = soloDisp;
+    $('solo-disp').addEventListener('change', e => { soloDisp = e.target.checked; guardarLS('b75:solo-disp', soloDisp); pintar(); });
     $('ver-apartados').checked = verApartados;
     $('ver-apartados').addEventListener('change', e => { verApartados = e.target.checked; guardarLS('b75:ver-apartados', verApartados); pintar(); });
+    $('btn-azar').addEventListener('click', async () => {
+        if (!window.LOGUEADO) { location.href = '/login?next=/comprar'; return; }
+        if (bloqueo()) { avisoToast(bloqueo()); return; }
+        const btn = $('btn-azar'); btn.disabled = true;
+        const j = await postJSON('/api/venta/azar', { categoria: cat, cantidad: Number($('azar-cant').value || 1) });
+        btn.disabled = false;
+        avisoToast(j.mensaje || (j.ok ? 'Cartones apartados' : 'No se pudo apartar'));
+        if (j.ok) cargar();
+    });
     $('sel-promos').addEventListener('click', () => abrirPago());
 
     // ---------- Pago: pagar (con regalos y descuento) o fiar ----------
@@ -386,10 +443,10 @@
         $('sel-pago').innerHTML = `<div class="dpm sel-lista"><span>Cartones</span><b>${V.mi_seleccion.map(s => `<span class="chip-sel cat-${s.categoria}">${escHTML(s.serial)} <a href="#" data-soltar="${escHTML(s.serial)}" title="Quitar">×</a></span>`).join(' ')}</b></div>`;
         const puedeFiar = yo.fiado_semana > 0 && !V.fiado_pausado;
         $('tab-fiar').disabled = !puedeFiar;
-        $('tab-fiar').title = V.fiado_pausado ? 'El fiado está pausado por ahora' : (yo.fiado_semana ? '' : 'Disponible desde el rango Plata');
+        $('tab-fiar').title = V.fiado_pausado ? 'Crédito KyD está pausado por ahora' : (yo.fiado_semana ? '' : 'Disponible desde el rango Plata');
         if (!puedeFiar) modoPago = 'pago';
         $('fiar-dias').textContent = V.fiado_dias || 3;
-        $('fiar-cupo').textContent = yo.fiado_semana ? `Puedes fiar ${yo.fiado_semana} cartón(es) por semana. Esta semana llevas ${yo.fiado_usado}.` : '';
+        $('fiar-cupo').textContent = yo.fiado_semana ? `Tienes cupo de ${yo.fiado_semana} cartón(es) por semana con Crédito KyD. Esta semana llevas ${yo.fiado_usado}.` : '';
         $('fiar-monto').textContent = bs(V.mi_seleccion.length * V.precio);
         $('pago-msg').textContent = ''; $('fiar-msg').textContent = '';
         pintarModo();
@@ -436,7 +493,16 @@
     });
     $('form-pago').addEventListener('submit', async e => {
         e.preventDefault();
-        const j = await postJSON('/api/venta/pagar', { modo: 'pago', regalos, ...Object.fromEntries(new FormData(e.target)) });
+        const fd = new FormData(e.target);
+        fd.set('modo', 'pago');
+        fd.set('regalos', String(regalos));
+        const btn = $('btn-reportar'); btn.disabled = true;
+        let j = { ok: false, mensaje: 'Error de conexión' };
+        try {
+            const r = await fetch('/api/venta/pagar', { method: 'POST', headers: { 'X-CSRF': CSRF }, body: fd });
+            j = await r.json();
+        } catch (er) { }
+        btn.disabled = false;
         const m = $('pago-msg');
         m.textContent = j.mensaje || '';
         m.className = 'msg-admin ' + (j.ok ? 'ok' : 'error');

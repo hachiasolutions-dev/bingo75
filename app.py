@@ -22,7 +22,7 @@ from datetime import datetime, timedelta, timezone
 from functools import wraps
 
 from flask import (Flask, render_template, request, redirect, url_for, session,
-                   jsonify, Response, g, flash, abort)
+                   jsonify, Response, g, flash, abort, send_from_directory)
 from werkzeug.security import generate_password_hash, check_password_hash
 
 BASE = os.path.dirname(os.path.abspath(__file__))
@@ -55,6 +55,41 @@ def cargar_env():
 cargar_env()
 
 DB_PATH = os.environ.get('DB_PATH') or os.path.join(BASE, 'bingo75.db')
+COMPROBANTES_DIR = os.path.join(os.path.dirname(DB_PATH), 'comprobantes')
+BACKUPS_DIR = os.path.join(os.path.dirname(DB_PATH), 'backups')
+os.makedirs(COMPROBANTES_DIR, exist_ok=True)
+os.makedirs(BACKUPS_DIR, exist_ok=True)
+
+EXTS_IMG = {'.jpg', '.jpeg', '.png', '.webp'}
+
+
+def guardar_comprobante(archivo):
+    """Guarda una imagen de comprobante (máx 5 MB) y devuelve su nombre seguro o (None, error)."""
+    if not archivo or not getattr(archivo, 'filename', ''):
+        return None, None
+    ext = os.path.splitext(archivo.filename)[1].lower()
+    if ext not in EXTS_IMG:
+        return None, 'El comprobante debe ser una imagen (JPG, PNG o WEBP).'
+    datos = archivo.read(5 * 1024 * 1024 + 1)
+    if len(datos) > 5 * 1024 * 1024:
+        return None, 'La imagen del comprobante no puede pasar de 5 MB.'
+    if not datos:
+        return None, None
+    nombre = f"comp_{int(time.time())}_{secrets.token_hex(6)}{ext}"
+    with open(os.path.join(COMPROBANTES_DIR, nombre), 'wb') as f:
+        f.write(datos)
+    return nombre, None
+
+
+def referencia_duplicada(c, referencia, excluir_pago=None, excluir_deuda=None):
+    ref = re.sub(r'\D', '', str(referencia or ''))
+    if len(ref) < 4:
+        return False
+    p_cnt = c.execute("SELECT COUNT(*) FROM pagos WHERE referencia = ? AND estado != 'rechazado' AND id != ?",
+                      (ref, excluir_pago or -1)).fetchone()[0]
+    d_cnt = c.execute("SELECT COUNT(*) FROM deudas WHERE referencia = ? AND id != ?",
+                      (ref, excluir_deuda or -1)).fetchone()[0]
+    return (p_cnt + d_cnt) > 0
 
 
 def clave_tel(t):
@@ -334,6 +369,15 @@ CREATE TABLE IF NOT EXISTS cuentas_cobro (
     titular TEXT NOT NULL,
     creado TEXT NOT NULL
 );
+-- Códigos de recuperación de contraseña (envío por WhatsApp / Admin)
+CREATE TABLE IF NOT EXISTS codigos_clave (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    usuario_id INTEGER NOT NULL REFERENCES usuarios(id),
+    codigo TEXT NOT NULL,
+    creado TEXT NOT NULL,
+    vence REAL NOT NULL,
+    usado INTEGER NOT NULL DEFAULT 0
+);
 """
 
 COLUMNAS_NUEVAS = {
@@ -345,9 +389,12 @@ COLUMNAS_NUEVAS = {
                  ('rango_fijo', 'TEXT'), ('rango_fijo_hasta', 'TEXT'), ('ultimo_rango', 'TEXT'),
                  ('referido_por', 'INTEGER'), ('codigo_ref', 'TEXT'), ('ref_bono', 'INTEGER NOT NULL DEFAULT 0'),
                  ('perfil_bono', 'INTEGER NOT NULL DEFAULT 0'), ('ultima_compra', 'TEXT'), ('ultima_inactividad', 'TEXT'),
-                 ('modo_juego', "TEXT NOT NULL DEFAULT 'auto'")],
+                 ('modo_juego', "TEXT NOT NULL DEFAULT 'auto'"), ('telefono_clave', "TEXT NOT NULL DEFAULT ''"),
+                 ('tel_verificado', 'INTEGER NOT NULL DEFAULT 0'), ('cod_verif', 'TEXT')],
     'pagos': [('regalos', 'INTEGER NOT NULL DEFAULT 0'), ('rapido', 'INTEGER NOT NULL DEFAULT 0'),
-              ('fraude', 'INTEGER NOT NULL DEFAULT 0'), ('detalle', 'TEXT')],
+              ('fraude', 'INTEGER NOT NULL DEFAULT 0'), ('detalle', 'TEXT'), ('comprobante', 'TEXT')],
+    'deudas': [('comprobante', 'TEXT')],
+    'encuestas': [('mostrar_votos', 'INTEGER NOT NULL DEFAULT 0')],
     'ganadores': [('numeros', 'TEXT'), ('celdas', 'TEXT'), ('monto', 'REAL'), ('rango', 'TEXT')],
 }
 
@@ -355,6 +402,11 @@ COLUMNAS_NUEVAS = {
 def conectar():
     c = sqlite3.connect(DB_PATH, timeout=15)
     c.row_factory = sqlite3.Row
+    try:
+        c.execute("PRAGMA journal_mode=WAL")
+        c.execute("PRAGMA synchronous=NORMAL")
+    except sqlite3.Error:
+        pass
     return c
 
 
@@ -383,6 +435,12 @@ def init_db():
     # Código de referido para quien no lo tenga
     for u in c.execute("SELECT id FROM usuarios WHERE codigo_ref IS NULL").fetchall():
         c.execute("UPDATE usuarios SET codigo_ref = ? WHERE id = ?", (nuevo_codigo_ref(c), u['id']))
+    # Índice de teléfono normalizado (últimos 10 dígitos) para búsquedas instantáneas (WhatsApp/n8n y login)
+    for u in c.execute("SELECT id, telefono FROM usuarios WHERE COALESCE(telefono_clave, '') = ''").fetchall():
+        c.execute("UPDATE usuarios SET telefono_clave = ? WHERE id = ?", (clave_tel(u['telefono']), u['id']))
+    c.execute("CREATE INDEX IF NOT EXISTS idx_usuarios_tel ON usuarios(telefono_clave)")
+    c.execute("CREATE INDEX IF NOT EXISTS idx_pagos_ref ON pagos(referencia)")
+    c.execute("CREATE INDEX IF NOT EXISTS idx_deudas_ref ON deudas(referencia)")
     # V2: las cartas pasan a colores (Amarillas, Azules y Rojas). Los cartones viejos (Plata, Oro, Bronce,
     # Platino) se borran y se generan de nuevo. Una base nueva en el servidor también arranca con sus cartones.
     viejos = c.execute("SELECT COUNT(*) FROM cartones WHERE categoria NOT IN ('amarilla', 'azul', 'roja')").fetchone()[0]
@@ -634,6 +692,21 @@ CONFIG_DEFECTO = {
          'titular': 'Titular de la cuenta', 'activo': True},
     ],
     'fiado_pausado': False,
+    # Campaña y reglas de "Invita y gana" (todo editable desde Admin)
+    'referidos': {
+        'campana_activa': False,
+        'titulo': '',
+        'vence': '',
+        'min_cartones': 1,
+        'padrino_puntos': 50,
+        'padrino_regalos': 1,
+        'invitado_puntos': 50,
+        'invitado_regalos': 1,
+        'regalo_vencimiento': 'mes',   # mes | 7d | nunca
+        'max_por_persona': 0,          # 0 = sin tope
+        'exigir_verificado': False,
+        'whatsapp_verif_tel': '',
+    },
     # Rangos: puntos que se ganan o pierden, umbrales y beneficios. Todo editable en el Admin.
     'rangos': {
         'umbrales': {'plata': 400, 'oro': 1500, 'platino': 4000},
@@ -722,7 +795,7 @@ def cotizar(c, u, n, regalos=0, fiar=False):
     se aplica lo que más le convenga. Lo fiado va a precio completo."""
     precio = float(cfg('precio_carton', c))
     if fiar:
-        return {'total': round(n * precio, 2), 'aplicado': 'Fiado · precio completo', 'regalos': 0, 'pagar_n': n,
+        return {'total': round(n * precio, 2), 'aplicado': 'Crédito KyD · precio completo', 'regalos': 0, 'pagar_n': n,
                 'normal': n * precio}
     regalos = max(0, min(regalos, n))
     pagar_n = n - regalos
@@ -876,7 +949,13 @@ def montos_premios(c, premios, recaudado, modo, fijos):
             res[pid] = float((fijos or {}).get(pid) or 0)
         else:
             pct = float((rep.get('porcentajes') or {}).get(pid) or 0) if (rep.get('activos') or {}).get(pid, True) else 0
-            res[pid] = round(recaudado * pct / 100 / red) * red
+            raw = recaudado * pct / 100.0
+            if raw <= 0:
+                res[pid] = 0.0
+            else:
+                redondeado = round(raw / red) * red
+                # Nunca redondear a 0 un premio que sí tiene monto real acumulado
+                res[pid] = float(redondeado if redondeado > 0 else round(raw))
     return res
 
 
@@ -962,10 +1041,138 @@ def advertir(c, uid, motivo):
 
 
 # ----------------------------------------------------------------------------
+# Referidos (Invita y gana): ventana de 6 h + antes de 2.ª compra + campañas
+# ----------------------------------------------------------------------------
+def conf_referidos(c):
+    rc = cfg('referidos', c)
+    if rc.get('campana_activa') and rc.get('vence'):
+        try:
+            lim = datetime.strptime(rc['vence'][:16], '%Y-%m-%dT%H:%M').replace(tzinfo=VET)
+            if ahora_dt() > lim:
+                rc['campana_activa'] = False
+        except ValueError:
+            pass
+    return rc
+
+
+def puede_poner_codigo_ref(c, u):
+    """Solo dentro de las primeras 6 horas desde el registro y antes de su 2.ª compra confirmada."""
+    if u['referido_por']:
+        return False, 0, 'Ya tienes un código de invitación registrado.'
+    creado = a_dt(u['creado'])
+    if not creado:
+        return False, 0, 'Ventana de invitación vencida.'
+    transcurrido = (ahora_dt() - creado).total_seconds()
+    if transcurrido > 6 * 3600:
+        return False, 0, 'El plazo de 6 horas desde tu registro ya pasó.'
+    compras = c.execute("SELECT COUNT(*) FROM pagos WHERE usuario_id = ? AND estado = 'confirmado' AND monto > 0",
+                        (u['id'],)).fetchone()[0]
+    if compras >= 2:
+        return False, 0, 'El código de invitación solo se puede ingresar antes de tu segunda compra.'
+    min_rest = max(1, int((6 * 3600 - transcurrido) // 60))
+    return True, min_rest, None
+
+
+def _vence_regalo_ref(modo):
+    if modo == 'nunca':
+        return None
+    if modo == '7d':
+        return (ahora_dt() + timedelta(days=7)).strftime('%Y-%m-%d 23:59:59')
+    return fin_de_mes()
+
+
+def procesar_bono_referido(c, uid):
+    """Entrega puntos y/o cartones gratis de referido cuando cumple la compra mínima y (si aplica) verificación."""
+    u = c.execute("SELECT * FROM usuarios WHERE id = ?", (uid,)).fetchone()
+    if not u or not u['referido_por'] or u['ref_bono']:
+        return False
+    rc = conf_referidos(c)
+    if rc.get('exigir_verificado') and not u['tel_verificado']:
+        return False
+    # Contar cartones realmente pagados (confirmados, sin regalos) del invitado
+    pagos = c.execute("SELECT seriales, regalos FROM pagos WHERE usuario_id = ? AND estado = 'confirmado' AND monto > 0",
+                      (uid,)).fetchall()
+    total_pagados = sum(max(0, len(json.loads(p['seriales'])) - (p['regalos'] or 0)) for p in pagos)
+    min_c = max(1, int(rc.get('min_cartones') or 1)) if rc.get('campana_activa') else 1
+    if total_pagados < min_c:
+        return False
+
+    padrino_id = u['referido_por']
+    pts_def = conf_rangos(c)['puntos']['referido']
+    if rc.get('campana_activa'):
+        p_pts = max(0, int(rc.get('padrino_puntos') or 0))
+        i_pts = max(0, int(rc.get('invitado_puntos') or 0))
+        p_reg = max(0, int(rc.get('padrino_regalos') or 0))
+        i_reg = max(0, int(rc.get('invitado_regalos') or 0))
+        # Tope por persona en la campaña (opcional)
+        tope = int(rc.get('max_por_persona') or 0)
+        if tope > 0 and p_reg > 0:
+            ya_dados = c.execute("SELECT COUNT(*) FROM regalos WHERE usuario_id = ? AND origen = 'referido'", (padrino_id,)).fetchone()[0]
+            if ya_dados >= tope:
+                p_reg = 0
+        vence_reg = _vence_regalo_ref(rc.get('regalo_vencimiento', 'mes'))
+        etiqueta_camp = (rc.get('titulo') or 'Campaña Invita y gana')[:60]
+    else:
+        p_pts = pts_def
+        i_pts = pts_def
+        p_reg = 0
+        i_reg = 0
+        vence_reg = None
+        etiqueta_camp = 'Invita y gana'
+
+    if i_pts:
+        sumar_puntos(c, uid, i_pts, 'referido', 'Bono de bienvenida por invitación')
+    if p_pts:
+        sumar_puntos(c, padrino_id, p_pts, 'referido', f"Tu invitado @{u['usuario']} cumplió la compra mínima")
+    for _ in range(i_reg):
+        c.execute("INSERT INTO regalos (usuario_id, origen, vence, nota, creado) VALUES (?,?,?,?,?)",
+                  (uid, 'referido', vence_reg, f'Bienvenida · {etiqueta_camp}', ahora()))
+    for _ in range(p_reg):
+        c.execute("INSERT INTO regalos (usuario_id, origen, vence, nota, creado) VALUES (?,?,?,?,?)",
+                  (padrino_id, 'referido', vence_reg, f"Referido @{u['usuario']} · {etiqueta_camp}", ahora()))
+    c.execute("UPDATE usuarios SET ref_bono = 1 WHERE id = ?", (uid,))
+    return True
+
+
+# ----------------------------------------------------------------------------
 # Tareas periódicas (se revisan como mucho una vez por minuto, con cualquier visita)
 # ----------------------------------------------------------------------------
 _mant = {'t': 0}
 _mant_lock = threading.Lock()
+
+
+def crear_backup(motivo='manual'):
+    """Crea una copia de seguridad segura (en caliente) de bingo75.db y mantiene las últimas 25."""
+    try:
+        os.makedirs(BACKUPS_DIR, exist_ok=True)
+        limpio = re.sub(r'[^a-zA-Z0-9_-]', '', str(motivo or 'manual'))[:24] or 'manual'
+        nombre = f"bingo75_{ahora_dt().strftime('%Y%m%d_%H%M%S')}_{limpio}.db"
+        destino = os.path.join(BACKUPS_DIR, nombre)
+        src = sqlite3.connect(DB_PATH, timeout=15)
+        dst = sqlite3.connect(destino)
+        try:
+            src.backup(dst)
+        finally:
+            dst.close()
+            src.close()
+        archivos = sorted(f for f in os.listdir(BACKUPS_DIR) if f.endswith('.db'))
+        for viejo in archivos[:-25]:
+            try:
+                os.remove(os.path.join(BACKUPS_DIR, viejo))
+            except OSError:
+                pass
+        return nombre, None
+    except Exception as e:
+        return None, str(e)
+
+
+def backup_diario(c):
+    hoy = ahora_dt().strftime('%Y-%m-%d')
+    if cfg('ultimo_backup_dia', c) == hoy:
+        return
+    nombre, _err = crear_backup('diario')
+    if nombre:
+        guardar_cfg(c, 'ultimo_backup_dia', hoy)
 
 
 def mantenimiento(c, forzar=False):
@@ -980,6 +1187,7 @@ def mantenimiento(c, forzar=False):
         racha_mensual(c)
         castigo_inactividad(c)
         castigo_fiado(c)
+        backup_diario(c)
         c.commit()
     finally:
         _mant_lock.release()
@@ -1049,7 +1257,7 @@ def castigo_fiado(c):
         nuevos = dias - d['dias_penalizados']
         if nuevos > 0:
             sumar_puntos(c, d['usuario_id'], conf['puntos']['fiado_dia'] * nuevos, 'fiado',
-                         f'Fiado vencido ({nuevos} día{"s" if nuevos > 1 else ""} de atraso)', str(d['id']))
+                         f'Crédito KyD vencido ({nuevos} día{"s" if nuevos > 1 else ""} de atraso)', str(d['id']))
             c.execute("UPDATE deudas SET dias_penalizados = ? WHERE id = ?", (dias, d['id']))
 
 
@@ -1097,8 +1305,15 @@ class Juego:
             else:
                 premios, modo, fijos = self.premios, self.config.get('modo', 'variable'), self.config.get('fijos', {})
             montos = montos_premios(c, premios, recaudado, modo, fijos)
+            # Estimado proyectado con la base del reparto o la meta (para que nunca se vea "0 Bs" antes de las ventas)
+            rep = cfg('reparto', c)
+            meta_cfg = cfg('meta', c)
+            base_est = int((meta_cfg.get('objetivo') if meta_cfg.get('activa') and meta_cfg.get('objetivo') else rep.get('base')) or 0)
+            est_recaudado = base_est * float(cfg('precio_carton', c) or 0)
+            estimados = montos_premios(c, premios, est_recaudado, modo, fijos) if modo == 'variable' and est_recaudado > 0 else montos
             self.montos = montos if not (self.estado == 'terminado' and self.montos_fin) else self.montos_fin
             self.proximos = [{'id': p['id'], 'nombre': p['nombre'], 'monto': montos.get(p['id'], 0),
+                              'estimado': estimados.get(p['id'], 0),
                               'figura': p.get('figura'), 'mask': p.get('mask')} for p in premios]
             self.modo_premios = modo
             self.meta = estado_meta(c)
@@ -1183,6 +1398,7 @@ class Juego:
         self._persistir()
         self._emitir('fin', motivo=motivo)
         threading.Thread(target=self.aviso_venta, daemon=True).start()
+        threading.Thread(target=crear_backup, args=(f'canto_{self.partida_id}',), daemon=True).start()
 
     def abiertos(self):
         return [p['id'] for p in self.premios if p['id'] not in self.cerrados]
@@ -1584,7 +1800,8 @@ def contexto():
             rango = 'bronce'
     return {'csrf': session.get('csrf', ''), 'usuario': g.get('usuario'), 'es_admin': es_admin(),
             'whatsapp_url': whatsapp_url(db()), 'nombre_sitio': NOMBRE_SITIO, 'mi_rango': rango,
-            'nombre_rango': NOMBRE_RANGO}
+            'nombre_rango': NOMBRE_RANGO, 'vivo_b75': juego.estado == 'jugando',
+            'vivo_flash': bool(globals().get('flash_juego') and flash_juego.en_vivo)}
 
 
 def login_requerido(f):
@@ -1654,7 +1871,7 @@ def registro():
             errores.append('Las contraseñas no coinciden.')
         if not errores and db().execute("SELECT 1 FROM usuarios WHERE usuario = ?", (datos['usuario'],)).fetchone():
             errores.append('Ese usuario ya existe, elige otro.')
-        if not errores and any(clave_tel(r['telefono']) == clave_tel(tel) for r in db().execute("SELECT telefono FROM usuarios")):
+        if not errores and db().execute("SELECT 1 FROM usuarios WHERE telefono_clave = ?", (clave_tel(tel),)).fetchone():
             errores.append('Ese teléfono ya tiene una cuenta. Inicia sesión.')
         padrino = None
         if datos['ref']:
@@ -1666,9 +1883,9 @@ def registro():
                 flash(e, 'error')
         else:
             c = db()
-            cur = c.execute("INSERT INTO usuarios (nombre, usuario, telefono, password_hash, creado, codigo_ref, referido_por, ultimo_rango) "
-                            "VALUES (?,?,?,?,?,?,?,?)",
-                            (datos['nombre'], datos['usuario'], tel, generate_password_hash(pw), ahora(), nuevo_codigo_ref(c),
+            cur = c.execute("INSERT INTO usuarios (nombre, usuario, telefono, telefono_clave, password_hash, creado, codigo_ref, referido_por, ultimo_rango) "
+                            "VALUES (?,?,?,?,?,?,?,?,?)",
+                            (datos['nombre'], datos['usuario'], tel, clave_tel(tel), generate_password_hash(pw), ahora(), nuevo_codigo_ref(c),
                              padrino['id'] if padrino else None, 'bronce'))
             c.commit()
             session.clear()
@@ -1690,7 +1907,9 @@ def login():
         if demasiados_intentos(ip):
             flash('Demasiados intentos. Espera unos minutos.', 'error')
         else:
-            u = db().execute("SELECT * FROM usuarios WHERE usuario = ?", (alias,)).fetchone()
+            tel_in = clave_tel(alias)
+            u = db().execute("SELECT * FROM usuarios WHERE usuario = ? OR (telefono_clave != '' AND telefono_clave = ?)",
+                             (alias, tel_in if len(tel_in) == 10 else '__none__')).fetchone()
             if u and check_password_hash(u['password_hash'], request.form.get('password') or ''):
                 session.clear()
                 session['uid'] = u['id']
@@ -1707,6 +1926,95 @@ def login():
 def logout():
     session.clear()
     return redirect(url_for('login'))
+
+
+@app.route('/recuperar', methods=['GET', 'POST'])
+def recuperar():
+    if g.usuario:
+        return redirect(url_for('sala'))
+    paso = request.args.get('paso') or 'solicitar'
+    telefono = (request.args.get('tel') or '').strip()
+    if request.method == 'POST':
+        paso = request.form.get('paso') or 'solicitar'
+        telefono = (request.form.get('telefono') or '').strip()
+        clave = clave_tel(telefono)
+        c = db()
+        u = c.execute("SELECT * FROM usuarios WHERE telefono_clave = ?", (clave,)).fetchone() if len(clave) == 10 else None
+        if paso == 'solicitar':
+            if not u:
+                flash('No encontramos ninguna cuenta registrada con ese teléfono.', 'error')
+            else:
+                codigo = f"{secrets.randbelow(900000) + 100000}"
+                c.execute("UPDATE codigos_clave SET usado = 1 WHERE usuario_id = ? AND usado = 0", (u['id'],))
+                c.execute("INSERT INTO codigos_clave (usuario_id, codigo, creado, vence) VALUES (?,?,?,?)",
+                          (u['id'], codigo, ahora(), time.time() + 900))
+                c.commit()
+                # Si hay webhook configurado (n8n/Evolution), lo envía automáticamente por WhatsApp
+                wh = os.environ.get('WHATSAPP_RECUPERAR_WEBHOOK', '').strip()
+                if wh:
+                    try:
+                        import urllib.request as _ur
+                        req = _ur.Request(wh, json.dumps({'telefono': u['telefono'], 'usuario': u['usuario'], 'codigo': codigo}).encode(),
+                                          {'Content-Type': 'application/json'})
+                        _ur.urlopen(req, timeout=4)
+                    except Exception:
+                        pass
+                flash('Código generado (válido 15 min). Revisa tu WhatsApp o pídeselo al administrador e ingrésalo abajo.', 'ok')
+                return redirect(url_for('recuperar', paso='cambiar', tel=telefono))
+        elif paso == 'cambiar':
+            codigo = re.sub(r'\D', '', request.form.get('codigo') or '')
+            nueva = request.form.get('nueva') or ''
+            nueva2 = request.form.get('nueva2') or ''
+            if not u:
+                flash('Teléfono no encontrado.', 'error')
+            elif len(nueva) < 6 or nueva != nueva2:
+                flash('La nueva contraseña debe tener al menos 6 caracteres y coincidir.', 'error')
+            else:
+                row = c.execute("SELECT * FROM codigos_clave WHERE usuario_id = ? AND codigo = ? AND usado = 0 AND vence >= ? ORDER BY id DESC LIMIT 1",
+                                (u['id'], codigo, time.time())).fetchone()
+                if not row:
+                    flash('Código inválido o vencido. Solicita uno nuevo.', 'error')
+                else:
+                    c.execute("UPDATE codigos_clave SET usado = 1 WHERE id = ?", (row['id'],))
+                    c.execute("UPDATE usuarios SET password_hash = ? WHERE id = ?", (generate_password_hash(nueva), u['id']))
+                    c.commit()
+                    flash('¡Contraseña actualizada! Ya puedes iniciar sesión.', 'ok')
+                    return redirect(url_for('login'))
+    return render_template('recuperar.html', paso=paso, telefono=telefono)
+
+
+# ----------------------------------------------------------------------------
+# PWA (instalable como app standalone en Android y iPhone)
+# ----------------------------------------------------------------------------
+@app.route('/manifest.json')
+def pwa_manifest():
+    return jsonify({
+        'name': NOMBRE_SITIO,
+        'short_name': 'Bingo KyD',
+        'description': 'Bingo 75 KyD y Bingo Flash KyD en vivo',
+        'start_url': '/',
+        'scope': '/',
+        'display': 'standalone',
+        'orientation': 'portrait-primary',
+        'background_color': '#050505',
+        'theme_color': '#050505',
+        'icons': [
+            {'src': url_for('static', filename='img/icono-64.png'), 'sizes': '64x64', 'type': 'image/png'},
+            {'src': url_for('static', filename='img/logo-512.png'), 'sizes': '512x512', 'type': 'image/png', 'purpose': 'any maskable'},
+        ],
+    })
+
+
+@app.route('/sw.js')
+def pwa_sw():
+    js = """self.addEventListener('install', e => self.skipWaiting());
+self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
+self.addEventListener('fetch', e => {
+    if (e.request.method !== 'GET' || e.request.url.includes('/stream') || e.request.url.includes('/api/')) return;
+    e.respondWith(fetch(e.request).catch(() => caches.match(e.request)));
+});
+"""
+    return Response(js, mimetype='application/javascript')
 
 
 @app.route('/perfil', methods=['GET', 'POST'])
@@ -1741,6 +2049,36 @@ def perfil():
                              (generate_password_hash(nueva), g.usuario['id']))
                 db().commit()
                 flash('Contraseña cambiada.', 'ok')
+        elif accion == 'referido':
+            c = db()
+            puede, _mins, err_ref = puede_poner_codigo_ref(c, g.usuario)
+            cod = (request.form.get('codigo_ref') or '').strip().upper()[:10]
+            if not puede:
+                flash(err_ref, 'error')
+            elif not cod:
+                flash('Escribe el código de invitación de tu amigo.', 'error')
+            elif cod == (g.usuario['codigo_ref'] or ''):
+                flash('No puedes usar tu propio código de invitación.', 'error')
+            else:
+                padrino = c.execute("SELECT id, usuario, referido_por FROM usuarios WHERE codigo_ref = ?", (cod,)).fetchone()
+                if not padrino:
+                    flash('Ese código de invitación no existe.', 'error')
+                elif padrino['referido_por'] == g.usuario['id']:
+                    flash('No se permite invitación cruzada entre dos cuentas.', 'error')
+                else:
+                    c.execute("UPDATE usuarios SET referido_por = ? WHERE id = ?", (padrino['id'], g.usuario['id']))
+                    premiado = procesar_bono_referido(c, g.usuario['id'])
+                    c.commit()
+                    if premiado:
+                        flash(f"¡Código de @{padrino['usuario']} aplicado y premio entregado!", 'ok')
+                    else:
+                        flash(f"¡Código de @{padrino['usuario']} guardado! Recibirán su premio al confirmarse tu compra.", 'ok')
+        elif accion == 'pedir_verif':
+            c = db()
+            cod = f"{secrets.randbelow(900000) + 100000}"
+            c.execute("UPDATE usuarios SET cod_verif = ? WHERE id = ?", (cod, g.usuario['id']))
+            c.commit()
+            flash(f"Tu código de verificación es {cod}. Envíalo por WhatsApp para verificar tu cuenta.", 'ok')
         return redirect(url_for('perfil'))
 
     c = db()
@@ -1754,9 +2092,15 @@ def perfil():
         'cartones': c.execute("SELECT COUNT(*) FROM partida_cartones WHERE usuario_id = ?", (uid,)).fetchone()[0],
         'bingos': len(premios),
     }
+    puede_ref, min_ref, _ = puede_poner_codigo_ref(c, g.usuario)
+    padrino = c.execute("SELECT usuario FROM usuarios WHERE id = ?", (g.usuario['referido_por'],)).fetchone() if g.usuario['referido_por'] else None
+    camp_ref = conf_referidos(c)
+    tel_verif_wa = (camp_ref.get('whatsapp_verif_tel') or next(iter(ADMINS_TEL), '')).strip()
     return render_template('perfil.html', premios=premios, premio_nombre=NOMBRES_PREMIO, info=info_rango(c, g.usuario),
                            historial=historial, stats=stats, regalos=len(regalos_disponibles(c, uid)),
-                           conf_rangos=conf_rangos(c), rangos=RANGOS)
+                           conf_rangos=conf_rangos(c), rangos=RANGOS,
+                           puede_ref=puede_ref, min_ref=min_ref, padrino=padrino['usuario'] if padrino else None,
+                           camp_ref=camp_ref, tel_verif_wa=tel_verif_wa)
 
 
 @app.route('/api/yo')
@@ -1777,11 +2121,15 @@ def api_yo():
                                           "WHERE usuario_id = ? AND estado IN ('pendiente', 'reportado') ORDER BY id", (u['id'],))]
     vencidas = [d for d in deudas if d['vence'] < time.time()]
     perdidos = sum(d['dias_penalizados'] for d in vencidas) * abs(conf_rangos(c)['puntos']['fiado_dia'])
+    enc_pend = c.execute(
+        "SELECT COUNT(*) FROM encuestas e WHERE e.activa = 1 "
+        "AND NOT EXISTS (SELECT 1 FROM votos v WHERE v.encuesta_id = e.id AND v.usuario_id = ?)", (u['id'],)).fetchone()[0]
     return jsonify({'ok': True, 'usuario': u['usuario'], 'rango': info, 'aviso_rango': aviso_rango,
                     'vetado': bool(u['vetado']), 'advertencias': u['advertencias'],
                     'deudas': deudas, 'bloqueado': bool(vencidas), 'puntos_perdidos_fiado': perdidos,
                     'cobros_pendientes': c.execute("SELECT COUNT(*) FROM cobros WHERE usuario_id = ? AND estado = 'datos'",
                                                    (u['id'],)).fetchone()[0],
+                    'encuestas_pendientes': enc_pend,
                     'regalos': len(regalos_disponibles(c, u['id'])), 'modo_juego': u['modo_juego'] or 'auto',
                     'en_canto': juego.estado in ('jugando', 'pausa')})
 
@@ -1963,6 +2311,7 @@ def publico_venta(c):
         'en_canto': juego.estado in ('jugando', 'pausa'),
         'fiado_pausado': bool(conf['fiado_pausado']),
         'fiado_dias': conf['rangos'].get('fiado_dias', 3),
+        'campana_ref': conf_referidos(c),
     }
 
 
@@ -2029,7 +2378,7 @@ def puede_comprar(c, u):
     if u['vetado']:
         return 'Tu cuenta está suspendida. Comunícate con el administrador.'
     if deuda_vencida(c, u['id']):
-        return 'Tienes un fiado vencido. Págalo para volver a jugar.'
+        return 'Tienes un saldo de Crédito KyD vencido. Págalo para volver a jugar.'
     return None
 
 
@@ -2041,20 +2390,48 @@ def tope_apartar(c, u):
 @app.route('/api/venta/<accion>', methods=['POST'])
 @login_requerido
 def api_venta_accion(accion):
-    datos = request.get_json(silent=True) or {}
+    datos = request.get_json(silent=True) if request.is_json else request.form.to_dict()
+    datos = datos or {}
     c = db()
     liberar_vencidas(c)
     uid = g.usuario['id']
     u = g.usuario
 
-    if accion in ('reservar', 'roja'):
+    if accion in ('reservar', 'roja', 'azar'):
         bloqueo = puede_comprar(c, u)
         if bloqueo:
             return jsonify({'ok': False, 'mensaje': bloqueo})
         maximo, minutos = tope_apartar(c, u)
-        if c.execute("SELECT COUNT(*) FROM cartones WHERE usuario_id = ? AND estado = 'reservado'", (uid,)).fetchone()[0] >= maximo:
+        actuales = c.execute("SELECT COUNT(*) FROM cartones WHERE usuario_id = ? AND estado = 'reservado'", (uid,)).fetchone()[0]
+        if actuales >= maximo:
             return jsonify({'ok': False, 'mensaje': f'Con tu rango puedes apartar hasta {maximo} cartones a la vez.'})
         hasta = time.time() + minutos * 60
+
+    if accion == 'azar':
+        cat_req = str(datos.get('categoria') or 'amarilla')
+        if cat_req not in ('amarilla', 'azul'):
+            return jsonify({'ok': False, 'mensaje': 'Elige Amarilla o Azul para apartar al azar.'})
+        if not (cfg('categorias', c).get(cat_req) or {}).get('activa', True):
+            return jsonify({'ok': False, 'mensaje': 'Ese color no está a la venta ahora.'})
+        pedir = max(1, min(int(datos.get('cantidad') or 1), maximo - actuales))
+        libres = [r['serial'] for r in c.execute(
+            "SELECT serial FROM cartones WHERE categoria = ? AND estado = 'disponible' ORDER BY RANDOM() LIMIT ?",
+            (cat_req, pedir))]
+        if not libres:
+            return jsonify({'ok': False, 'mensaje': 'No quedan cartones disponibles de ese color.'})
+        apartados = []
+        ahora_ts = time.time()
+        for ser in libres:
+            if c.execute("UPDATE cartones SET estado = 'reservado', usuario_id = ?, reservado_hasta = ?, apartado_en = ? "
+                         "WHERE serial = ? AND estado = 'disponible'", (uid, hasta, ahora_ts, ser)).rowcount:
+                apartados.append(ser)
+        if not apartados:
+            return jsonify({'ok': False, 'mensaje': 'Esos cartones se acaban de apartar. Intenta de nuevo.'})
+        c.execute("UPDATE cartones SET reservado_hasta = ? WHERE usuario_id = ? AND estado = 'reservado'", (hasta, uid))
+        c.commit()
+        juego.aviso_venta()
+        return jsonify({'ok': True, 'seriales': apartados,
+                        'mensaje': f"Apartaste {len(apartados)} cartón(es) al azar: {', '.join(apartados)}"})
 
     if accion == 'roja':
         # Carta Roja: el cliente eligió sus números. Vale para el próximo canto y no puede repetir otra carta.
@@ -2172,16 +2549,16 @@ def pagar(c, u, datos):
         b = beneficios_de(c, u, conf)
         limite = int(b.get('fiado') or 0)
         if not limite:
-            return jsonify({'ok': False, 'mensaje': 'Tu rango todavía no permite fiar.'})
+            return jsonify({'ok': False, 'mensaje': 'Tu rango todavía no tiene acceso a Crédito KyD.'})
         if cfg('fiado_pausado', c):
-            return jsonify({'ok': False, 'mensaje': 'El fiado está pausado por ahora.'})
+            return jsonify({'ok': False, 'mensaje': 'Crédito KyD está pausado por ahora.'})
         if not datos.get('acepto'):
-            return jsonify({'ok': False, 'mensaje': 'Debes aceptar las condiciones del fiado.'})
+            return jsonify({'ok': False, 'mensaje': 'Debes aceptar las condiciones de Crédito KyD.'})
         lunes = semana_id() + ' 00:00:00'
         usados = c.execute("SELECT COALESCE(SUM(cartones), 0) FROM deudas WHERE usuario_id = ? AND creado >= ?",
                            (uid, lunes)).fetchone()[0]
         if usados + len(mias) > limite:
-            return jsonify({'ok': False, 'mensaje': f'Puedes fiar {limite} cartón(es) por semana y ya usaste {usados}.'})
+            return jsonify({'ok': False, 'mensaje': f'Tu cupo semanal de Crédito KyD es de {limite} cartón(es) y ya usaste {usados}.'})
         dias = int(conf.get('fiado_dias') or 3)
         monto = round(len(mias) * precio, 2)
         c.execute("INSERT INTO deudas (usuario_id, seriales, cartones, monto, creado, vence) VALUES (?,?,?,?,?,?)",
@@ -2191,7 +2568,7 @@ def pagar(c, u, datos):
         c.execute("UPDATE usuarios SET ultima_compra = ? WHERE id = ?", (ahora(), uid))
         c.commit()
         juego.aviso_venta()
-        return jsonify({'ok': True, 'mensaje': f'¡Listo! Fiaste {len(mias)} cartón(es) por {monto:,.2f} Bs. '
+        return jsonify({'ok': True, 'mensaje': f'¡Listo! Activaste Crédito KyD por {len(mias)} cartón(es) ({monto:,.2f} Bs). '
                                               f'Tienes {dias} días para pagar.'})
 
     # Pago normal (con cartones de regalo opcionales)
@@ -2201,23 +2578,35 @@ def pagar(c, u, datos):
     gratis = mias[:n_reg]
     pagados = mias[n_reg:]
     unitario = round(q['total'] / len(pagados), 2) if pagados else 0
+    comprobante = None
     if q['total'] > 0:
+        if 'comprobante' in request.files and request.files['comprobante'].filename:
+            comprobante, err_c = guardar_comprobante(request.files['comprobante'])
+            if err_c:
+                return jsonify({'ok': False, 'mensaje': err_c})
         referencia = re.sub(r'\D', '', str(datos.get('referencia') or ''))
         banco = str(datos.get('banco') or '').strip()[:60]
         tel_pago = limpiar_telefono(datos.get('telefono_pago'))[:20]
-        if not 4 <= len(referencia) <= 20:
-            return jsonify({'ok': False, 'mensaje': 'Escribe el número de referencia del pago (solo números).'})
+        if not comprobante and not 4 <= len(referencia) <= 20:
+            return jsonify({'ok': False, 'mensaje': 'Escribe la referencia del pago o sube la foto del comprobante.'})
+        if referencia and not 4 <= len(referencia) <= 20:
+            return jsonify({'ok': False, 'mensaje': 'La referencia debe tener entre 4 y 20 números.'})
+        if not comprobante and not banco:
+            return jsonify({'ok': False, 'mensaje': 'Indica desde qué banco pagaste (o sube el comprobante).'})
+        if not referencia:
+            referencia = 'COMPROBANTE'
         if not banco:
-            return jsonify({'ok': False, 'mensaje': 'Indica desde qué banco pagaste.'})
+            banco = 'Ver comprobante'
     else:
         referencia, banco, tel_pago = 'REGALO', 'Regalo', ''
     inicio = min((f['apartado_en'] or time.time()) for f in mias)
     rapido = (time.time() - inicio) <= float(conf.get('pago_rapido_min') or 5) * 60
     estado = 'reportado' if q['total'] > 0 else 'confirmado'
     cur = c.execute("INSERT INTO pagos (usuario_id, seriales, monto, banco, referencia, telefono_pago, creado, estado, regalos, "
-                    "rapido, detalle, revisado, revisado_por) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                    "rapido, detalle, revisado, revisado_por, comprobante) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                     (uid, json.dumps(seriales), q['total'], banco, referencia, tel_pago, ahora(), estado, n_reg, int(rapido),
-                     q['aplicado'], ahora() if estado == 'confirmado' else None, 'sistema' if estado == 'confirmado' else None))
+                     q['aplicado'], ahora() if estado == 'confirmado' else None, 'sistema' if estado == 'confirmado' else None,
+                     comprobante))
     pid = cur.lastrowid
     for f in gratis:
         c.execute("UPDATE cartones SET estado = ?, reservado_hasta = NULL, pago_id = ?, regalo = 1, pagado = 0 WHERE id = ?",
@@ -2309,19 +2698,46 @@ def api_mis_cartones():
 # ----------------------------------------------------------------------------
 # Fiado: el cliente reporta el pago de su deuda
 # ----------------------------------------------------------------------------
+@app.route('/comprobantes/<path:nombre>')
+@login_requerido
+def ver_comprobante(nombre):
+    nombre = os.path.basename(nombre)
+    if not es_admin():
+        c = db()
+        uid = g.usuario['id']
+        mio = c.execute("SELECT 1 FROM pagos WHERE comprobante = ? AND usuario_id = ?", (nombre, uid)).fetchone() or \
+              c.execute("SELECT 1 FROM deudas WHERE comprobante = ? AND usuario_id = ?", (nombre, uid)).fetchone() or \
+              c.execute("SELECT 1 FROM flash_pagos WHERE comprobante = ? AND usuario_id = ?", (nombre, uid)).fetchone()
+        if not mio:
+            abort(403)
+    return send_from_directory(COMPROBANTES_DIR, nombre)
+
+
 @app.route('/api/deudas', methods=['GET', 'POST'])
 @login_requerido
 def api_deudas():
     c = db()
     uid = g.usuario['id']
     if request.method == 'POST':
-        datos = request.get_json(silent=True) or {}
+        datos = request.get_json(silent=True) if request.is_json else request.form.to_dict()
+        datos = datos or {}
+        comprobante = None
+        if 'comprobante' in request.files and request.files['comprobante'].filename:
+            comprobante, err_c = guardar_comprobante(request.files['comprobante'])
+            if err_c:
+                return jsonify({'ok': False, 'mensaje': err_c})
         referencia = re.sub(r'\D', '', str(datos.get('referencia') or ''))
         banco = str(datos.get('banco') or '').strip()[:60]
-        if not 4 <= len(referencia) <= 20 or not banco:
-            return jsonify({'ok': False, 'mensaje': 'Escribe el banco y la referencia del pago.'})
-        n = c.execute("UPDATE deudas SET estado = 'reportado', referencia = ?, banco = ?, reportado_en = ? "
-                      "WHERE usuario_id = ? AND estado = 'pendiente'", (referencia, banco, time.time(), uid)).rowcount
+        if not comprobante and (not 4 <= len(referencia) <= 20 or not banco):
+            return jsonify({'ok': False, 'mensaje': 'Escribe el banco y la referencia, o sube la foto del comprobante.'})
+        if referencia and not 4 <= len(referencia) <= 20:
+            return jsonify({'ok': False, 'mensaje': 'La referencia debe tener entre 4 y 20 números.'})
+        if not referencia:
+            referencia = 'COMPROBANTE'
+        if not banco:
+            banco = 'Ver comprobante'
+        n = c.execute("UPDATE deudas SET estado = 'reportado', referencia = ?, banco = ?, reportado_en = ?, comprobante = ? "
+                      "WHERE usuario_id = ? AND estado = 'pendiente'", (referencia, banco, time.time(), comprobante, uid)).rowcount
         c.commit()
         juego.aviso_venta()
         return jsonify({'ok': bool(n), 'mensaje': 'Pago reportado. Te avisaremos cuando lo confirmemos.' if n else 'No tienes deudas por pagar.'})
@@ -2419,7 +2835,7 @@ def api_integracion_bingo():
     datos = request.get_json(silent=True) or {}
     c = db()
     tel = clave_tel(datos.get('telefono'))
-    u = next((x for x in c.execute("SELECT * FROM usuarios").fetchall() if clave_tel(x['telefono']) == tel), None) if len(tel) == 10 else None
+    u = c.execute("SELECT * FROM usuarios WHERE telefono_clave = ?", (tel,)).fetchone() if len(tel) == 10 else None
     if not u:
         return jsonify({'ok': False, 'motivo': 'sin_cuenta', 'mensaje': 'Ese número no tiene cuenta en la página.'})
     if not (juego.partida_id and juego.congelado and juego.estado in ('jugando', 'pausa')):
@@ -2440,47 +2856,88 @@ def api_integracion_bingo():
     return jsonify({'ok': True, 'gano': False, 'usuario': u['usuario'], 'mensaje': f"@{u['usuario']} todavía no tiene bingo."})
 
 
+@app.route('/api/integracion/verificar', methods=['POST'])
+def api_integracion_verificar():
+    """n8n/Evolution envía {telefono, codigo} al recibir 'VERIFICAR 123456' por WhatsApp."""
+    if not INTEGRACION_TOKEN or not secrets.compare_digest(request.headers.get('X-Token', ''), INTEGRACION_TOKEN):
+        abort(404)
+    datos = request.get_json(silent=True) or {}
+    tel = clave_tel(datos.get('telefono'))
+    cod = re.sub(r'\D', '', str(datos.get('codigo') or ''))
+    c = db()
+    u = c.execute("SELECT * FROM usuarios WHERE telefono_clave = ?", (tel,)).fetchone() if len(tel) == 10 else None
+    if not u:
+        return jsonify({'ok': False, 'mensaje': 'Teléfono sin cuenta registrada.'})
+    if u['tel_verificado']:
+        return jsonify({'ok': True, 'usuario': u['usuario'], 'mensaje': 'Esta cuenta ya estaba verificada.'})
+    if not cod or cod != (u['cod_verif'] or ''):
+        return jsonify({'ok': False, 'mensaje': 'Código de verificación incorrecto.'})
+    c.execute("UPDATE usuarios SET tel_verificado = 1, cod_verif = NULL WHERE id = ?", (u['id'],))
+    premiado = procesar_bono_referido(c, u['id'])
+    c.commit()
+    return jsonify({'ok': True, 'usuario': u['usuario'], 'bono_referido': premiado, 'mensaje': f"Cuenta @{u['usuario']} verificada."})
+
+
 # ----------------------------------------------------------------------------
-# Encuestas (libres; +2 puntos al responder)
+# Encuestas (múltiples activas, 2 a 6 opciones, +2 puntos al responder)
 # ----------------------------------------------------------------------------
-def encuesta_activa(c, uid=None, con_resultados=False):
-    e = c.execute("SELECT * FROM encuestas WHERE activa = 1 ORDER BY id DESC LIMIT 1").fetchone()
-    if not e:
-        return None
-    res = {'id': e['id'], 'pregunta': e['pregunta'], 'opciones': json.loads(e['opciones'])}
+def _formatear_encuesta(c, e, uid=None, con_resultados=False):
+    ops = json.loads(e['opciones'])
     mi = c.execute("SELECT opcion FROM votos WHERE encuesta_id = ? AND usuario_id = ?", (e['id'], uid)).fetchone() if uid else None
-    res['mi_voto'] = mi['opcion'] if mi else None
-    res['puntos'] = conf_rangos(c)['puntos']['encuesta']
+    mostrar_votos = bool(e['mostrar_votos']) if 'mostrar_votos' in e.keys() else False
+    res = {'id': e['id'], 'pregunta': e['pregunta'], 'opciones': ops, 'activa': bool(e['activa']),
+           'mi_voto': mi['opcion'] if mi else None, 'mostrar_votos': mostrar_votos,
+           'puntos': conf_rangos(c)['puntos']['encuesta']}
     if con_resultados or res['mi_voto']:
         conteo = {r['opcion']: r['n'] for r in c.execute("SELECT opcion, COUNT(*) AS n FROM votos WHERE encuesta_id = ? GROUP BY opcion", (e['id'],))}
-        res['votos'] = {o['id']: conteo.get(o['id'], 0) for o in res['opciones']}
-        res['total'] = sum(res['votos'].values())
+        total = sum(conteo.values())
+        res['porcentajes'] = {o['id']: (round(conteo.get(o['id'], 0) / total * 100) if total else 0) for o in ops}
+        if con_resultados or mostrar_votos:
+            res['votos'] = {o['id']: conteo.get(o['id'], 0) for o in ops}
+            res['total'] = total
     return res
+
+
+def encuestas_activas(c, uid=None, con_resultados=False):
+    filas = c.execute("SELECT * FROM encuestas WHERE activa = 1 ORDER BY id DESC").fetchall()
+    return [_formatear_encuesta(c, e, uid, con_resultados) for e in filas]
 
 
 @app.route('/api/encuesta')
 def api_encuesta():
-    return jsonify({'ok': True, 'encuesta': encuesta_activa(db(), g.usuario['id'] if g.usuario else None)})
+    uid = g.usuario['id'] if g.usuario else None
+    lista = encuestas_activas(db(), uid)
+    return jsonify({'ok': True, 'encuestas': lista, 'encuesta': lista[0] if lista else None})
 
 
 @app.route('/api/encuesta/votar', methods=['POST'])
 @login_requerido
 def api_encuesta_votar():
     c = db()
-    e = encuesta_activa(c)
-    opcion = str((request.get_json(silent=True) or {}).get('opcion') or '')
-    if not e or opcion not in {o['id'] for o in e['opciones']}:
+    d = request.get_json(silent=True) or {}
+    eid = d.get('encuesta_id')
+    if eid:
+        e_row = c.execute("SELECT * FROM encuestas WHERE id = ? AND activa = 1", (int(eid),)).fetchone()
+    else:
+        e_row = c.execute("SELECT * FROM encuestas WHERE activa = 1 ORDER BY id DESC LIMIT 1").fetchone()
+    opcion = str(d.get('opcion') or '')
+    if not e_row:
         return jsonify({'ok': False, 'mensaje': 'La encuesta ya cerró.'})
+    ops = json.loads(e_row['opciones'])
+    if opcion not in {o['id'] for o in ops}:
+        return jsonify({'ok': False, 'mensaje': 'Opción no válida.'})
     try:
         c.execute("INSERT INTO votos (encuesta_id, usuario_id, opcion, creado) VALUES (?,?,?,?)",
-                  (e['id'], g.usuario['id'], opcion, ahora()))
-        if not ya_tiene_puntos(c, g.usuario['id'], 'encuesta', str(e['id'])):
-            sumar_puntos(c, g.usuario['id'], conf_rangos(c)['puntos']['encuesta'], 'encuesta', 'Respondiste una encuesta', str(e['id']))
+                  (e_row['id'], g.usuario['id'], opcion, ahora()))
+        if not ya_tiene_puntos(c, g.usuario['id'], 'encuesta', str(e_row['id'])):
+            sumar_puntos(c, g.usuario['id'], conf_rangos(c)['puntos']['encuesta'], 'encuesta', 'Respondiste una encuesta', str(e_row['id']))
         c.commit()
     except sqlite3.IntegrityError:
         return jsonify({'ok': False, 'mensaje': 'Ya votaste en esta encuesta.'})
     juego.aviso_venta()
-    return jsonify({'ok': True, 'encuesta': encuesta_activa(c, g.usuario['id'])})
+    lista = encuestas_activas(c, g.usuario['id'])
+    actual = next((x for x in lista if x['id'] == e_row['id']), None)
+    return jsonify({'ok': True, 'encuesta': actual, 'encuestas': lista})
 
 
 # ----------------------------------------------------------------------------
@@ -2549,6 +3006,24 @@ def admin_config():
             guardar_cfg(c, 'whatsapp_url', url)
         if 'fiado_pausado' in datos:
             guardar_cfg(c, 'fiado_pausado', bool(datos['fiado_pausado']))
+        if 'referidos' in datos:
+            rf = datos['referidos'] or {}
+            actual = cfg('referidos', c)
+            actual.update({
+                'campana_activa': bool(rf.get('campana_activa')),
+                'titulo': str(rf.get('titulo') or '').strip()[:160],
+                'vence': str(rf.get('vence') or '')[:16],
+                'min_cartones': _entero(rf.get('min_cartones'), 1, 50, 1),
+                'padrino_puntos': _entero(rf.get('padrino_puntos'), 0, 10000, 50),
+                'padrino_regalos': _entero(rf.get('padrino_regalos'), 0, 20, 0),
+                'invitado_puntos': _entero(rf.get('invitado_puntos'), 0, 10000, 50),
+                'invitado_regalos': _entero(rf.get('invitado_regalos'), 0, 20, 0),
+                'regalo_vencimiento': rf.get('regalo_vencimiento') if rf.get('regalo_vencimiento') in ('mes', '7d', 'nunca') else 'mes',
+                'max_por_persona': _entero(rf.get('max_por_persona'), 0, 200, 0),
+                'exigir_verificado': bool(rf.get('exigir_verificado')),
+                'whatsapp_verif_tel': limpiar_telefono(rf.get('whatsapp_verif_tel'))[:20],
+            })
+            guardar_cfg(c, 'referidos', actual)
         if 'imagen' in datos:
             im = datos['imagen'] or {}
             guardar_cfg(c, 'imagen', {'mostrar_enlace': bool(im.get('mostrar_enlace')), 'enlace': str(im.get('enlace') or '')[:80]})
@@ -2698,11 +3173,16 @@ def admin_canto(accion):
 @login_requerido
 @admin_requerido
 def admin_pagos():
+    c = db()
     estado = request.args.get('estado', 'reportado')
-    filas = db().execute(
+    filas = c.execute(
         "SELECT p.*, u.usuario, u.nombre, u.telefono FROM pagos p JOIN usuarios u ON u.id = p.usuario_id "
         "WHERE p.estado = ? ORDER BY p.id DESC LIMIT 200", (estado,)).fetchall()
-    return jsonify({'ok': True, 'pagos': [{**dict(f), 'seriales': json.loads(f['seriales'])} for f in filas]})
+    return jsonify({'ok': True, 'pagos': [
+        {**dict(f), 'seriales': json.loads(f['seriales']),
+         'ref_duplicada': referencia_duplicada(c, f['referencia'], excluir_pago=f['id']),
+         'comprobante_url': url_for('ver_comprobante', nombre=f['comprobante']) if f['comprobante'] else None}
+        for f in filas]})
 
 
 @app.route('/admin/api/pagos/<int:pid>/<accion>', methods=['POST'])
@@ -2726,12 +3206,8 @@ def admin_pago_accion(pid, accion):
             if p['rapido']:
                 sumar_puntos(c, uid, pts['pago_rapido'], 'pago_rapido', 'Pago rápido', f'pago:{pid}')
             c.execute("UPDATE usuarios SET ultima_compra = ? WHERE id = ?", (ahora(), uid))
-            # Referido: +50 para ambos cuando el nuevo compra su primer cartón
-            u = c.execute("SELECT * FROM usuarios WHERE id = ?", (uid,)).fetchone()
-            if u['referido_por'] and not u['ref_bono']:
-                sumar_puntos(c, uid, pts['referido'], 'referido', 'Bono de bienvenida por invitación')
-                sumar_puntos(c, u['referido_por'], pts['referido'], 'referido', f"Tu invitado @{u['usuario']} compró su primer cartón")
-                c.execute("UPDATE usuarios SET ref_bono = 1 WHERE id = ?", (uid,))
+            # Referido (puntos y/o cartones gratis según campaña activa)
+            procesar_bono_referido(c, uid)
         msg = 'Pago confirmado: los cartones ya son del cliente'
     elif accion == 'rechazar':
         datos = request.get_json(silent=True) or {}
@@ -2787,6 +3263,7 @@ def admin_jugadores():
             + c.execute("SELECT COALESCE(SUM(monto), 0) FROM deudas WHERE usuario_id = ? AND estado IN ('pagada', 'descontada')", (uid,)).fetchone()[0],
             'debe': c.execute("SELECT COALESCE(SUM(monto), 0) FROM deudas WHERE usuario_id = ? AND estado IN ('pendiente', 'reportado')", (uid,)).fetchone()[0],
             'ultima': u['ultima_compra'], 'advertencias': u['advertencias'], 'vetado': bool(u['vetado']),
+            'tel_verificado': bool(u['tel_verificado']), 'cod_verif': u['cod_verif'],
         })
         if len(res) >= 300:
             break
@@ -2829,6 +3306,11 @@ def admin_jugador(uid):
             for _ in range(n):
                 c.execute("INSERT INTO regalos (usuario_id, origen, vence, nota, creado) VALUES (?,?,?,?,?)",
                           (uid, 'admin', vence, motivo or f'Regalo de @{quien}', ahora()))
+        elif accion == 'verificar_tel':
+            ver = 1 if d.get('verificado', True) else 0
+            c.execute("UPDATE usuarios SET tel_verificado = ?, cod_verif = NULL WHERE id = ?", (ver, uid))
+            if ver:
+                procesar_bono_referido(c, uid)
         else:
             abort(404)
         c.commit()
@@ -2839,6 +3321,7 @@ def admin_jugador(uid):
         'id': uid, 'usuario': u['usuario'], 'nombre': u['nombre'], 'telefono': u['telefono'], 'creado': u['creado'],
         'rango': info, 'rango_fijo': u['rango_fijo'], 'rango_fijo_hasta': u['rango_fijo_hasta'],
         'advertencias': u['advertencias'], 'vetado': bool(u['vetado']), 'codigo_ref': u['codigo_ref'],
+        'tel_verificado': bool(u['tel_verificado']), 'cod_verif': u['cod_verif'],
         'regalos': len(regalos_disponibles(c, uid)),
         'puntos': [dict(x) for x in c.execute("SELECT delta, tipo, motivo, creado FROM puntos WHERE usuario_id = ? ORDER BY id DESC LIMIT 60", (uid,))],
         'pagos': [dict(x) for x in c.execute("SELECT id, monto, estado, referencia, creado, seriales FROM pagos WHERE usuario_id = ? ORDER BY id DESC LIMIT 20", (uid,))],
@@ -2852,13 +3335,17 @@ def admin_jugador(uid):
 @login_requerido
 @admin_requerido
 def admin_deudas():
+    c = db()
     estado = request.args.get('estado') or 'abiertas'
     cond = "d.estado IN ('pendiente', 'reportado')" if estado == 'abiertas' else "d.estado = ?"
     args = () if estado == 'abiertas' else (estado,)
-    filas = db().execute(f"SELECT d.*, u.usuario, u.nombre, u.telefono FROM deudas d JOIN usuarios u ON u.id = d.usuario_id "
-                         f"WHERE {cond} ORDER BY d.estado = 'reportado' DESC, d.vence LIMIT 300", args).fetchall()
-    return jsonify({'ok': True, 'ahora': time.time(), 'pausado': bool(cfg('fiado_pausado', db())),
-                    'deudas': [{**dict(f), 'seriales': json.loads(f['seriales'])} for f in filas]})
+    filas = c.execute(f"SELECT d.*, u.usuario, u.nombre, u.telefono FROM deudas d JOIN usuarios u ON u.id = d.usuario_id "
+                      f"WHERE {cond} ORDER BY d.estado = 'reportado' DESC, d.vence LIMIT 300", args).fetchall()
+    return jsonify({'ok': True, 'ahora': time.time(), 'pausado': bool(cfg('fiado_pausado', c)),
+                    'deudas': [{**dict(f), 'seriales': json.loads(f['seriales']),
+                                'ref_duplicada': referencia_duplicada(c, f['referencia'], excluir_deuda=f['id']),
+                                'comprobante_url': url_for('ver_comprobante', nombre=f['comprobante']) if f['comprobante'] else None}
+                               for f in filas]})
 
 
 @app.route('/admin/api/deudas/<int:did>/<accion>', methods=['POST'])
@@ -2874,7 +3361,7 @@ def admin_deuda_accion(did, accion):
         c.execute("UPDATE deudas SET estado = 'pagada', pagada_en = ?, a_tiempo = ? WHERE id = ?", (ahora(), int(a_tiempo), did))
         if a_tiempo:
             sumar_puntos(c, d['usuario_id'], conf_rangos(c)['puntos']['carton'] * d['cartones'], 'carton',
-                         f"Fiado pagado a tiempo ({d['cartones']} cartón(es))", f'deuda:{did}')
+                         f"Crédito KyD pagado a tiempo ({d['cartones']} cartón(es))", f'deuda:{did}')
         c.execute("UPDATE usuarios SET ultima_compra = ? WHERE id = ?", (ahora(), d['usuario_id']))
         msg = 'Deuda pagada' + (' a tiempo: se dieron los puntos' if a_tiempo else ' con atraso: sin puntos')
     elif accion == 'rechazar':
@@ -3067,27 +3554,101 @@ def admin_encuesta():
             pregunta = str(d.get('pregunta') or '').strip()[:140]
             opciones = [{'id': f'o{i}', 'texto': str(t).strip()[:60]} for i, t in enumerate(d.get('opciones') or []) if str(t).strip()][:6]
             if not pregunta or len(opciones) < 2:
-                return _resp('Escribe la pregunta y al menos 2 opciones')
-            c.execute("UPDATE encuestas SET activa = 0, cerrada = ? WHERE activa = 1", (ahora(),))
-            c.execute("INSERT INTO encuestas (pregunta, opciones, creada) VALUES (?,?,?)",
-                      (pregunta, json.dumps(opciones, ensure_ascii=False), ahora()))
+                return _resp('Escribe la pregunta y al menos 2 opciones (máximo 6)')
+            mostrar_votos = 1 if d.get('mostrar_votos') else 0
+            c.execute("INSERT INTO encuestas (pregunta, opciones, creada, mostrar_votos) VALUES (?,?,?,?)",
+                      (pregunta, json.dumps(opciones, ensure_ascii=False), ahora(), mostrar_votos))
             c.commit()
             juego.aviso_venta()
             return _resp(None, 'Encuesta publicada')
         if accion == 'cerrar':
-            c.execute("UPDATE encuestas SET activa = 0, cerrada = ? WHERE activa = 1", (ahora(),))
+            eid = d.get('id')
+            if eid:
+                c.execute("UPDATE encuestas SET activa = 0, cerrada = ? WHERE id = ?", (ahora(), int(eid)))
+            else:
+                c.execute("UPDATE encuestas SET activa = 0, cerrada = ? WHERE activa = 1", (ahora(),))
             c.commit()
             juego.aviso_venta()
             return _resp(None, 'Encuesta cerrada')
+        if accion == 'toggle_votos':
+            eid = int(d.get('id') or 0)
+            row = c.execute("SELECT mostrar_votos FROM encuestas WHERE id = ?", (eid,)).fetchone()
+            if not row:
+                return _resp('Encuesta no encontrada')
+            nuevo = 0 if row['mostrar_votos'] else 1
+            c.execute("UPDATE encuestas SET mostrar_votos = ? WHERE id = ?", (nuevo, eid))
+            c.commit()
+            juego.aviso_venta()
+            return _resp(None, 'Cantidad de votos visible para clientes' if nuevo else 'Cantidad de votos oculta (solo se ve %)')
         abort(404)
-    ultima = c.execute("SELECT * FROM encuestas ORDER BY id DESC LIMIT 1").fetchone()
-    if not ultima:
-        return jsonify({'ok': True, 'encuesta': None})
-    conteo = {r['opcion']: r['n'] for r in c.execute("SELECT opcion, COUNT(*) AS n FROM votos WHERE encuesta_id = ? GROUP BY opcion", (ultima['id'],))}
-    ops = json.loads(ultima['opciones'])
-    return jsonify({'ok': True, 'encuesta': {'id': ultima['id'], 'pregunta': ultima['pregunta'], 'activa': bool(ultima['activa']),
-                                             'opciones': ops, 'votos': {o['id']: conteo.get(o['id'], 0) for o in ops},
-                                             'total': sum(conteo.values())}})
+    filas = c.execute("SELECT * FROM encuestas ORDER BY activa DESC, id DESC LIMIT 12").fetchall()
+    lista = [_formatear_encuesta(c, e, con_resultados=True) for e in filas]
+    return jsonify({'ok': True, 'encuestas': lista, 'encuesta': lista[0] if lista else None})
+
+
+@app.route('/admin/api/caja')
+@login_requerido
+@admin_requerido
+def admin_caja():
+    c = db()
+    filas = c.execute("SELECT id, estado, creada, finalizada, recaudado FROM partidas ORDER BY id DESC LIMIT 15").fetchall()
+    cantos = []
+    for f in filas:
+        pid = f['id']
+        stats = c.execute("SELECT COUNT(*) AS tot, SUM(CASE WHEN regalo=1 THEN 1 ELSE 0 END) AS reg, "
+                          "SUM(CASE WHEN fiado=1 THEN 1 ELSE 0 END) AS fia FROM partida_cartones WHERE partida_id = ?", (pid,)).fetchone()
+        tot = stats['tot'] or 0
+        reg = stats['reg'] or 0
+        fia = stats['fia'] or 0
+        pag = max(0, tot - reg - fia)
+        recaudado = float(f['recaudado'] or 0)
+        premios = float(c.execute("SELECT COALESCE(SUM(monto), 0) FROM ganadores WHERE partida_id = ?", (pid,)).fetchone()[0])
+        cantos.append({
+            'id': pid, 'estado': f['estado'], 'fecha': (f['finalizada'] or f['creada'] or '')[:16],
+            'vendidos': tot, 'pagados': pag, 'fiados': fia, 'regalos': reg,
+            'recaudado': round(recaudado, 2), 'premios': round(premios, 2), 'ganancia': round(recaudado - premios, 2),
+        })
+    return jsonify({'ok': True, 'cantos': cantos})
+
+
+@app.route('/admin/api/backups', methods=['GET', 'POST'])
+@login_requerido
+@admin_requerido
+def admin_backups():
+    if request.method == 'POST':
+        nombre, err = crear_backup('manual')
+        return _resp(err, f'Respaldo creado: {nombre}' if nombre else 'Error')
+    os.makedirs(BACKUPS_DIR, exist_ok=True)
+    lista = []
+    for f in sorted(os.listdir(BACKUPS_DIR), reverse=True):
+        if not f.endswith('.db'):
+            continue
+        ruta = os.path.join(BACKUPS_DIR, f)
+        st = os.stat(ruta)
+        lista.append({'nombre': f, 'kb': round(st.st_size / 1024),
+                      'fecha': datetime.fromtimestamp(st.st_mtime, VET).strftime('%Y-%m-%d %H:%M')})
+    return jsonify({'ok': True, 'backups': lista})
+
+
+@app.route('/admin/api/backups/<path:nombre>')
+@login_requerido
+@admin_requerido
+def admin_backup_descargar(nombre):
+    nombre = os.path.basename(nombre)
+    if not nombre.endswith('.db'):
+        abort(404)
+    return send_from_directory(BACKUPS_DIR, nombre, as_attachment=True)
+
+
+@app.route('/admin/api/codigos')
+@login_requerido
+@admin_requerido
+def admin_codigos():
+    filas = db().execute(
+        "SELECT cc.id, cc.codigo, cc.creado, cc.vence, u.usuario, u.nombre, u.telefono "
+        "FROM codigos_clave cc JOIN usuarios u ON u.id = cc.usuario_id "
+        "WHERE cc.usado = 0 AND cc.vence >= ? ORDER BY cc.id DESC LIMIT 20", (time.time(),)).fetchall()
+    return jsonify({'ok': True, 'codigos': [dict(f) for f in filas]})
 
 
 @app.errorhandler(400)
@@ -3106,6 +3667,10 @@ def err404(_e):
 
 init_db()
 juego.recuperar()
+
+from flash_mode import registrar_flash
+flash_juego = registrar_flash(app, conectar, cfg, guardar_cfg, ahora, crear_backup,
+                              login_requerido, admin_requerido, guardar_comprobante, referencia_duplicada)
 
 if __name__ == '__main__':
     app.run(host='0.0.0.0', port=int(os.environ.get('PORT', 5000)), debug=False, threaded=True)

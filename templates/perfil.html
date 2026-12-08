@@ -16,7 +16,24 @@
                         <div class="alias">@{{ usuario['usuario'] }} {{ insignia(info.rango, info.nombre) }}</div>
                     </div>
                 </div>
-                <div class="dato"><span>WhatsApp</span><span>{{ usuario['telefono'] }} {{ icono('candado', 'ico-in') }}</span></div>
+                <div class="dato"><span>WhatsApp</span><span>{{ usuario['telefono'] }} {% if usuario['tel_verificado'] %}<b style="color:var(--exito)" title="Verificado">✓ Verificado</b>{% else %}{{ icono('candado', 'ico-in') }}{% endif %}</span></div>
+                {% if not usuario['tel_verificado'] %}
+                <div style="margin:8px 0 10px; padding:10px; border-radius:10px; background:#0d0d0d; border:1px solid #262626">
+                    {% if usuario['cod_verif'] %}
+                    <div class="sub" style="margin:0 0 8px">Código pendiente: <b style="color:var(--oro-claro)">{{ usuario['cod_verif'] }}</b></div>
+                    <div class="fila-btns">
+                        {% if tel_verif_wa %}<a class="btn btn-oro btn-mini" href="https://wa.me/58{{ tel_verif_wa[-10:] }}?text={{ ('VERIFICAR ' ~ usuario['cod_verif'])|urlencode }}" target="_blank" rel="noopener">Enviar por WhatsApp</a>{% endif %}
+                        <form method="post" style="margin:0"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="accion" value="pedir_verif"><button class="btn btn-mini" type="submit">Nuevo código</button></form>
+                    </div>
+                    {% else %}
+                    <form method="post" style="margin:0; display:flex; align-items:center; justify-content:space-between; gap:8px">
+                        <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="accion" value="pedir_verif">
+                        <span class="sub" style="margin:0">Verifica tu WhatsApp para mayor seguridad.</span>
+                        <button class="btn btn-mini" type="submit">Verificar</button>
+                    </form>
+                    {% endif %}
+                </div>
+                {% endif %}
                 <div class="dato"><span>Cantos jugados</span><span>{{ stats.cantos }}</span></div>
                 <div class="dato"><span>Cartones jugados</span><span>{{ stats.cartones }}</span></div>
                 <div class="dato"><span>Bingos ganados</span><span>{{ stats.bingos }}</span></div>
@@ -54,8 +71,32 @@
 
             <section class="panel">
                 <h2>INVITA Y GANA</h2>
+                {% if camp_ref.campana_activa %}
+                <div class="alerta ok" style="margin-bottom:10px">
+                    <b>{{ camp_ref.titulo or '¡Campaña especial activa!' }}</b><br>
+                    <small>Compra mínima: {{ camp_ref.min_cartones }} cartón(es) · Tú ganas: {% if camp_ref.padrino_regalos %}{{ camp_ref.padrino_regalos }} cartón(es) gratis{% endif %}{% if camp_ref.padrino_regalos and camp_ref.padrino_puntos %} + {% endif %}{% if camp_ref.padrino_puntos %}+{{ camp_ref.padrino_puntos }} pts{% endif %} · Tu invitado gana: {% if camp_ref.invitado_regalos %}{{ camp_ref.invitado_regalos }} cartón(es) gratis{% endif %}{% if camp_ref.invitado_regalos and camp_ref.invitado_puntos %} + {% endif %}{% if camp_ref.invitado_puntos %}+{{ camp_ref.invitado_puntos }} pts{% endif %}</small>
+                </div>
+                {% else %}
                 <p class="sub">Si alguien se registra con tu código y compra su primer cartón, los dos ganan <b>+{{ conf_rangos.puntos.referido }} puntos</b>.</p>
+                {% endif %}
                 <div class="codigo-ref"><span class="mont">{{ usuario['codigo_ref'] }}</span><button class="btn" type="button" id="copiar-ref" data-url="{{ url_for('registro', ref=usuario['codigo_ref'], _external=True) }}">Copiar enlace</button></div>
+
+                {% if padrino %}
+                <p class="sub" style="margin:10px 0 0">Te invitó <b>@{{ padrino }}</b>{% if usuario['ref_bono'] %} · <b style="color:var(--exito)">Premio entregado ✓</b>{% else %} · premio pendiente de tu compra{% if camp_ref.exigir_verificado and not usuario['tel_verificado'] %} y verificación de WhatsApp{% endif %}{% endif %}.</p>
+                {% elif puede_ref %}
+                <form method="post" style="margin-top:14px; padding-top:12px; border-top:1px solid #262626">
+                    <input type="hidden" name="csrf" value="{{ csrf }}">
+                    <input type="hidden" name="accion" value="referido">
+                    <div class="campo" style="margin-bottom:8px">
+                        <label>¿TE INVITÓ ALGUIEN? INGRESA SU CÓDIGO</label>
+                        <div style="display:flex; gap:8px">
+                            <input name="codigo_ref" maxlength="10" autocapitalize="characters" placeholder="Ej: ABC123" required>
+                            <button class="btn btn-oro" type="submit">Aplicar</button>
+                        </div>
+                        <small>Disponible solo en tus primeras 6 horas y antes de tu 2.ª compra (te quedan {{ min_ref // 60 }}h {{ min_ref % 60 }}m).</small>
+                    </div>
+                </form>
+                {% endif %}
             </section>
         </div>
 
@@ -81,7 +122,7 @@
                     <div><b>{{ info.beneficios.minutos }} min</b><span>para pagar lo apartado</span></div>
                     <div><b>{{ info.beneficios.regalos }}</b><span>cartones de regalo al mes</span></div>
                     <div><b>{{ info.beneficios.descuento }} %</b><span>de descuento</span></div>
-                    <div><b>{{ info.beneficios.fiado or '—' }}</b><span>cartones para fiar por semana</span></div>
+                    <div><b>{{ info.beneficios.fiado or '—' }}</b><span>cartones de Crédito KyD por semana</span></div>
                 </div>
                 <a class="btn btn-full" href="{{ url_for('rangos') }}" style="margin-top:14px">Ver todos los rangos y sus beneficios</a>
                 <details class="editar">
@@ -97,7 +138,7 @@
                         <tr><td>Responder una encuesta</td><td>+{{ conf_rangos.puntos.encuesta }}</td></tr>
                         <tr><td>Guardar tu pago móvil para premios</td><td>+{{ conf_rangos.puntos.perfil }}</td></tr>
                         <tr class="neg"><td>{{ conf_rangos.inactividad_dias }} días sin jugar</td><td>{{ conf_rangos.puntos.inactividad }}</td></tr>
-                        <tr class="neg"><td>Cada día de fiado vencido</td><td>{{ conf_rangos.puntos.fiado_dia }}</td></tr>
+                        <tr class="neg"><td>Cada día de Crédito KyD vencido</td><td>{{ conf_rangos.puntos.fiado_dia }}</td></tr>
                         <tr class="neg"><td>Pago falso (y una advertencia)</td><td>{{ conf_rangos.puntos.fraude }}</td></tr>
                     </table>
                     <div class="escala-rangos">

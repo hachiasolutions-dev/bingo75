@@ -1,0 +1,47 @@
+{% extends 'base.html' %}
+{% block titulo %}Recuperar contraseña · {{ nombre_sitio }}{% endblock %}
+{% block contenido %}
+<main class="acceso">
+    <div class="panel panel-oro">
+        <img class="logo-acceso" src="{{ url_for('static', filename='img/logo.webp') }}" alt="" width="120" height="120">
+        <h1>RECUPERAR CLAVE</h1>
+        {% if paso == 'cambiar' %}
+        <p class="lead">Ingresa el código de 6 dígitos enviado por WhatsApp y elige tu nueva contraseña.</p>
+        <form method="post">
+            <input type="hidden" name="csrf" value="{{ csrf }}">
+            <input type="hidden" name="paso" value="cambiar">
+            <div class="campo">
+                <label for="telefono">TELÉFONO (WHATSAPP)</label>
+                <input id="telefono" name="telefono" value="{{ telefono }}" inputmode="tel" required>
+            </div>
+            <div class="campo">
+                <label for="codigo">CÓDIGO DE 6 DÍGITOS</label>
+                <input id="codigo" name="codigo" inputmode="numeric" maxlength="6" placeholder="123456" required autofocus>
+            </div>
+            <div class="campo">
+                <label for="nueva">NUEVA CONTRASEÑA</label>
+                <input id="nueva" name="nueva" type="password" minlength="6" autocomplete="new-password" required>
+            </div>
+            <div class="campo">
+                <label for="nueva2">REPITE LA CONTRASEÑA</label>
+                <input id="nueva2" name="nueva2" type="password" minlength="6" autocomplete="new-password" required>
+            </div>
+            <button class="btn btn-oro btn-full" type="submit">CAMBIAR CONTRASEÑA</button>
+        </form>
+        <div class="pie"><a href="{{ url_for('recuperar') }}">Pedir otro código</a> · <a href="{{ url_for('login') }}">Volver a entrar</a></div>
+        {% else %}
+        <p class="lead">Escribe el número de WhatsApp con el que te registraste para generar tu código de recuperación.</p>
+        <form method="post">
+            <input type="hidden" name="csrf" value="{{ csrf }}">
+            <input type="hidden" name="paso" value="solicitar">
+            <div class="campo">
+                <label for="telefono">TELÉFONO (WHATSAPP)</label>
+                <input id="telefono" name="telefono" value="{{ telefono }}" inputmode="tel" placeholder="0414-1234567" required autofocus>
+            </div>
+            <button class="btn btn-oro btn-full" type="submit">PEDIR CÓDIGO POR WHATSAPP</button>
+        </form>
+        <div class="pie">¿Ya tienes el código? <a href="{{ url_for('recuperar', paso='cambiar') }}">Ingresarlo aquí</a> · <a href="{{ url_for('login') }}">Volver a entrar</a></div>
+        {% endif %}
+    </div>
+</main>
+{% endblock %}

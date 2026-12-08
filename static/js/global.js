@@ -29,15 +29,19 @@
         const total = pendientes.reduce((a, d) => a + d.monto, 0);
         if (yo.bloqueado) {
             const venc = Math.min(...pendientes.map(d => d.vence));
-            banner(`${ico('reloj')} <b>Tienes un fiado vencido de ${bs(total)}</b> desde el ${fecha(venc)}. No puedes jugar hasta pagarlo`
+            banner(`${ico('reloj')} <b>Tienes un saldo de Crédito KyD vencido de ${bs(total)}</b> desde el ${fecha(venc)}. No puedes jugar hasta pagarlo`
                 + (yo.puntos_perdidos_fiado ? ` · llevas −${yo.puntos_perdidos_fiado} puntos por atraso` : '')
                 + `. <a href="/mis-cartones#fiado">Pagar ahora</a>`, 'mal');
         } else if (pendientes.length) {
             const prox = Math.min(...pendientes.map(d => d.vence));
             const dias = Math.max(0, Math.ceil((prox * 1000 - Date.now()) / 86400000));
             const reportado = pendientes.every(d => d.estado === 'reportado');
-            banner(`${ico('reloj')} ${reportado ? 'Reportaste el pago de tu fiado: lo estamos confirmando.' :
-                `<b>Fiado por pagar: ${bs(total)}</b> · vence en ${dias} día${dias === 1 ? '' : 's'} (${fecha(prox)}). <a href="/mis-cartones#fiado">Pagar</a>`}`, 'aviso');
+            banner(`${ico('reloj')} ${reportado ? 'Reportaste el pago de tu Crédito KyD: lo estamos confirmando.' :
+                `<b>Crédito KyD por pagar: ${bs(total)}</b> · vence en ${dias} día${dias === 1 ? '' : 's'} (${fecha(prox)}). <a href="/mis-cartones#fiado">Pagar</a>`}`, 'aviso');
+        }
+        if (yo.encuestas_pendientes && !enAdmin) {
+            const n = yo.encuestas_pendientes;
+            banner(`${ico('estrella')} <b>${n === 1 ? 'Hay una encuesta activa' : `Hay ${n} encuestas activas`}</b> · Responde y gana puntos. <a href="/comprar#encuesta">Ir a votar</a>`, 'encuesta');
         }
         if (yo.aviso_rango) {
             if (yo.aviso_rango.sube) celebrarRango(yo.aviso_rango);
@@ -73,8 +77,8 @@
             <div class="icono">${ico('trofeo', 'ico-aviso')}</div>
             <h2>¡GANASTE ${bs(neto)}!</h2>
             <div class="cobro-lista">${pend.map(c => `<div class="cobro-fila"><span>${escHTML(c.premio_nombre)} · carta ${escHTML(c.serial || '')}</span><b>${bs(c.monto)}</b></div>`
-                + (c.deuda ? `<div class="cobro-fila deuda"><span>Se descontó tu fiado pendiente</span><b>−${bs(c.deuda)}</b></div><div class="cobro-fila"><span>Te transferimos</span><b>${bs(c.neto)}</b></div>` : '')).join('')}</div>
-            ${pend.some(c => c.deuda) ? '<p class="sub">Tenías un fiado por pagar: lo descontamos del premio y te pasamos la diferencia. Tu deuda queda saldada.</p>' : ''}
+                + (c.deuda ? `<div class="cobro-fila deuda"><span>Se descontó tu Crédito KyD pendiente</span><b>−${bs(c.deuda)}</b></div><div class="cobro-fila"><span>Te transferimos</span><b>${bs(c.neto)}</b></div>` : '')).join('')}</div>
+            ${pend.some(c => c.deuda) ? '<p class="sub">Tenías un saldo de Crédito KyD por pagar: lo descontamos del premio y te pasamos la diferencia. Tu deuda queda saldada.</p>' : ''}
             <p class="sub">¿A qué pago móvil te pagamos?</p>
             <form id="form-cobro">
                 <div class="cuentas-sel">${(j.cuentas || []).map((c, i) => `<label class="cuenta-op"><input type="radio" name="cuenta" value="${c.id}" ${i === 0 ? 'checked' : ''}>
@@ -109,4 +113,33 @@
     window.abrirCobro = abrirCobro;
 
     revisar();
+})();
+
+// ---------- PWA: instalable como app a pantalla completa ----------
+(() => {
+    if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.register('/sw.js').catch(() => {});
+    }
+    const btn = document.getElementById('btn-instalar-pwa');
+    if (!btn) return;
+    const instalada = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+    if (instalada) return;
+    let deferred = null;
+    window.addEventListener('beforeinstallprompt', e => {
+        e.preventDefault();
+        deferred = e;
+        btn.hidden = false;
+    });
+    const esIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
+    if (esIOS) btn.hidden = false;
+    btn.addEventListener('click', async () => {
+        if (deferred) {
+            deferred.prompt();
+            const r = await deferred.userChoice;
+            if (r && r.outcome === 'accepted') btn.hidden = true;
+            deferred = null;
+        } else if (esIOS) {
+            avisoToast('En iPhone: toca Compartir (↑) en Safari y elige "Agregar a inicio".');
+        }
+    });
 })();

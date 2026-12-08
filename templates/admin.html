@@ -12,6 +12,7 @@
         <button data-tab="rangos" type="button">{{ icono('rangos') }} Rangos</button>
         <button data-tab="buscar" type="button">{{ icono('buscar') }} Buscar</button>
         <button data-tab="imagenes" type="button">{{ icono('imagen') }} Imágenes</button>
+        <button data-tab="flash" type="button">{{ icono('vivo') }} Bingo Flash</button>
     </nav>
 
     <!-- ===================== CANTO ===================== -->
@@ -142,6 +143,14 @@
             <button class="btn btn-full" id="r-pozo-guardar" type="button">Guardar pozo</button>
             <div class="msg-admin" id="msg-pozo"></div>
             <p class="sub" style="margin-top:16px">Rangos sugeridos: Cartón Lleno 40–60 % · Bingo Figura 20–30 % · Bingo Rápido 10–15 %.</p>
+            <h3 style="margin-top:22px">RESUMEN DE CAJA POR CANTO</h3>
+            <p class="sub">Totales reales de cartones vendidos, recaudado, premios y ganancia neta.</p>
+            <div id="caja-resumen"></div>
+            <h3 style="margin-top:22px">COPIAS DE SEGURIDAD</h3>
+            <p class="sub">Se guardan solas al finalizar cada canto y una vez al día.</p>
+            <div class="fila-btns" style="margin-bottom:8px"><button class="btn" id="btn-backup-ahora" type="button">Crear respaldo ahora</button></div>
+            <div id="lista-backups"></div>
+            <div class="msg-admin" id="msg-backup"></div>
         </section>
     </div>
     </div>
@@ -197,19 +206,18 @@
         </section>
 
         <section class="panel">
-            <h2>ENCUESTA</h2>
-            <p class="sub">Aparece arriba en "Comprar". Cada cliente vota una vez y gana puntos por responder.</p>
+            <h2>ENCUESTAS</h2>
+            <p class="sub">Puedes tener varias encuestas activas a la vez (2 a 6 opciones). Aparecen arriba en "Comprar" y con aviso en la web.</p>
             <div id="enc-actual"></div>
-            <div class="campo"><label>PREGUNTA</label><input id="enc-preg" maxlength="140" placeholder="¿Qué día prefieres el próximo canto?"></div>
+            <div class="campo"><label>NUEVA PREGUNTA</label><input id="enc-preg" maxlength="140" placeholder="¿Qué día prefieres el próximo canto?"></div>
             <div class="campo"><label>OPCIONES (de 2 a 6)</label>
-                <div id="enc-ops" style="display:flex; flex-direction:column; gap:6px">
-                    <input class="enc-op-in" maxlength="60" placeholder="Opción 1"><input class="enc-op-in" maxlength="60" placeholder="Opción 2">
-                    <input class="enc-op-in" maxlength="60" placeholder="Opción 3 (opcional)"><input class="enc-op-in" maxlength="60" placeholder="Opción 4 (opcional)">
-                </div>
+                <div id="enc-ops" style="display:flex; flex-direction:column; gap:6px"></div>
+                <button class="btn" id="enc-add-op" type="button" style="margin-top:8px; padding:7px 12px">+ Agregar opción</button>
             </div>
+            <label class="toggle" style="margin-bottom:10px"><input type="checkbox" id="enc-mostrar-votos"> Mostrar cantidad de votos a los clientes (si no, solo ven %)</label>
             <div class="fila-btns">
                 <button class="btn btn-oro" id="enc-publicar" type="button">Publicar encuesta</button>
-                <button class="btn btn-rojo" id="enc-cerrar" type="button">Cerrar encuesta</button>
+                <button class="btn btn-rojo" id="enc-cerrar" type="button">Cerrar todas</button>
             </div>
             <div class="msg-admin" id="msg-enc"></div>
         </section>
@@ -238,7 +246,7 @@
     <div class="tab" id="tab-pagos" hidden>
         <div class="sub-tabs" id="sub-pagos">
             <button class="btn btn-oro" data-sub="cartones" type="button">Pagos de cartones <span class="badge" id="b-cartones" hidden></span></button>
-            <button class="btn" data-sub="fiado" type="button">Fiado <span class="badge" id="b-fiado" hidden></span></button>
+            <button class="btn" data-sub="fiado" type="button">Crédito KyD <span class="badge" id="b-fiado" hidden></span></button>
             <button class="btn" data-sub="cobros" type="button">Premios por pagar <span class="badge" id="b-cobros" hidden></span></button>
         </div>
         <section class="panel" id="sub-cartones">
@@ -254,9 +262,9 @@
         </section>
         <section class="panel" id="sub-fiado" hidden>
             <div class="cartones-head">
-                <h2>FIADO</h2>
+                <h2>CRÉDITO KyD</h2>
                 <div class="toggles">
-                    <label class="toggle"><input type="checkbox" id="fiado-pausa"> Pausar fiado</label>
+                    <label class="toggle"><input type="checkbox" id="fiado-pausa"> Pausar Crédito KyD</label>
                     <button class="btn" data-deudas="abiertas" type="button">Abiertas</button>
                     <button class="btn" data-deudas="pagada" type="button">Pagadas</button>
                     <button class="btn" data-deudas="descontada" type="button">Descontadas de premios</button>
@@ -292,6 +300,11 @@
             </section>
             <section class="panel jug-detalle" id="jug-detalle"><p class="sub">Toca un jugador para ver su ficha, darle o quitarle puntos, fijar su rango, advertirlo o regalarle cartones.</p></section>
         </div>
+        <section class="panel" style="margin-top:18px" id="sec-codigos" hidden>
+            <h2>CÓDIGOS DE RECUPERACIÓN DE CLAVE</h2>
+            <p class="sub">Solicitudes activas (válidas 15 min). Envíale el código al cliente por WhatsApp.</p>
+            <div id="lista-codigos"></div>
+        </section>
     </div>
 
     <!-- ===================== RANGOS ===================== -->
@@ -314,7 +327,7 @@
                     <tr><td>Cantos en la semana para el bono</td><td><input type="number" data-otro="semana_cantos"></td></tr>
                     <tr><td>Días sin jugar para descontar</td><td><input type="number" data-otro="inactividad_dias"></td></tr>
                     <tr><td>Advertencias para vetar</td><td><input type="number" data-otro="advertencias_veto"></td></tr>
-                    <tr><td>Días para pagar un fiado</td><td><input type="number" data-otro="fiado_dias"></td></tr>
+                    <tr><td>Días para pagar Crédito KyD</td><td><input type="number" data-otro="fiado_dias"></td></tr>
                 </table>
             </section>
             <section class="panel">
@@ -323,6 +336,27 @@
                 <p class="sub" style="margin-top:10px">Los cartones de regalo se entregan el día 1 de cada mes según el rango y vencen a fin de mes. El descuento no se suma a las promociones: se aplica lo que más le convenga al cliente.</p>
                 <button class="btn btn-oro btn-full" id="guardar-rangos" type="button">Guardar rangos</button>
                 <div class="msg-admin" id="msg-rangos"></div>
+
+                <h2 style="margin-top:24px">CAMPAÑA INVITA Y GANA (REFERIDOS)</h2>
+                <p class="sub">Activa promociones especiales (ej. cartón gratis para ambos hoy) o exige WhatsApp verificado.</p>
+                <label class="toggle" style="margin-bottom:10px"><input type="checkbox" id="ref-activa"> Activar campaña especial</label>
+                <div class="campo"><label>MENSAJE VISIBLE PARA LOS CLIENTES</label><input id="ref-titulo" maxlength="160" placeholder="Ej: ¡Solo por hoy! Invita a un amigo y al comprar 1 cartón ambos se llevan 1 cartón gratis"></div>
+                <div class="fijos-premios">
+                    <div class="campo"><label>HASTA (fecha y hora, opcional)</label><input type="datetime-local" id="ref-vence"></div>
+                    <div class="campo"><label>MÍNIMO CARTONES DEL INVITADO</label><input type="number" id="ref-min" min="1" max="50" value="1"></div>
+                    <div class="campo"><label>PUNTOS PARA QUIEN INVITA</label><input type="number" id="ref-pp" min="0" value="50"></div>
+                    <div class="campo"><label>CARTONES GRATIS QUIEN INVITA</label><input type="number" id="ref-pr" min="0" max="20" value="1"></div>
+                    <div class="campo"><label>PUNTOS PARA EL INVITADO</label><input type="number" id="ref-ip" min="0" value="50"></div>
+                    <div class="campo"><label>CARTONES GRATIS INVITADO</label><input type="number" id="ref-ir" min="0" max="20" value="1"></div>
+                    <div class="campo"><label>VENCIMIENTO CARTONES GRATIS</label>
+                        <select id="ref-venc-reg"><option value="mes">Fin de mes</option><option value="7d">7 días</option><option value="nunca">No vencen</option></select>
+                    </div>
+                    <div class="campo"><label>TOPE REGALOS POR PERSONA (0 = libre)</label><input type="number" id="ref-tope" min="0" max="200" value="0"></div>
+                </div>
+                <label class="toggle" style="margin:8px 0"><input type="checkbox" id="ref-verif"> Exigir WhatsApp verificado para entregar premios de referido</label>
+                <div class="campo"><label>WHATSAPP PARA RECIBIR VERIFICACIONES (opcional)</label><input id="ref-wa-tel" maxlength="20" placeholder="0414-1234567"></div>
+                <button class="btn btn-oro btn-full" id="guardar-ref" type="button">Guardar campaña de referidos</button>
+                <div class="msg-admin" id="msg-ref"></div>
             </section>
         </div>
     </div>
@@ -373,6 +407,66 @@
             <div class="img-vista"><img id="gif-vista" alt="" hidden></div>
             <div class="msg-admin" id="msg-img"></div>
         </section>
+    </div>
+
+    <!-- ===================== BINGO FLASH KyD ===================== -->
+    <div class="tab" id="tab-flash" hidden>
+    <div class="admin-grid">
+        <section class="panel panel-oro">
+            <div class="cartones-head"><h2>CONTROL BINGO FLASH</h2><a class="btn btn-mini" href="{{ url_for('flash_sala') }}" target="_blank">Abrir sala Flash</a></div>
+            <div class="kpis">
+                <div class="kpi"><b id="fk-estado">—</b><span>ESTADO</span></div>
+                <div class="kpi"><b id="fk-bolas">0</b><span>BOLAS</span></div>
+                <div class="kpi"><b id="fk-ult">--</b><span>ÚLTIMA</span></div>
+            </div>
+            <div class="fila-btns" style="margin-top:12px">
+                <button class="btn btn-oro" data-fl="iniciar" type="button">▶ Auto</button>
+                <button class="btn" data-fl="pausar" type="button">❚❚ Pausar</button>
+                <button class="btn" data-fl="cantar" type="button">Sacar 1 bola</button>
+                <button class="btn" data-fl="toggle_live" type="button">LIVE on/off</button>
+                <button class="btn btn-rojo" data-fl="finalizar" type="button">■ Finalizar y guardar</button>
+                <button class="btn" data-fl="reiniciar" type="button">Reiniciar</button>
+            </div>
+            <div class="msg-admin" id="msg-fl"></div>
+            <h3 style="margin-top:16px">CANTAR A MANO (1–75)</h3>
+            <div class="tablero-manual" id="fl-tablero-manual"></div>
+            <h3 style="margin-top:16px">PODIO ACTUAL</h3>
+            <div id="fl-adm-podio" class="lista-premios"></div>
+        </section>
+        <section class="panel">
+            <h2>CONFIGURACIÓN BINGO FLASH</h2>
+            <div class="campo"><label>CANTIDAD DE PREMIOS DE LÍNEA</label>
+                <select id="fc-max"><option value="1">1 Premio (1º)</option><option value="2">2 Premios (1º y 2º)</option><option value="3">3 Premios (1º, 2º y 3º)</option></select>
+            </div>
+            <label class="toggle" style="margin-bottom:10px"><input type="checkbox" id="fc-auto-lleno" checked> Iniciar canto automático al confirmar 15/15 líneas</label>
+            <label class="toggle" style="margin-bottom:12px"><input type="checkbox" id="fc-letras"> Activar premio por Letras completas (B-I-N-G-O)</label>
+            <div class="campo"><label>SEGUNDOS ENTRE BOLAS (AUTO)</label><input type="number" id="fc-int" min="3" max="60" value="7"></div>
+            <div class="campo"><label>PRECIO POR LÍNEA (Bs)</label><input type="number" id="fc-precio" min="0" step="0.01"></div>
+            <div class="campo"><label>TEXTO PRÓXIMO CANTO FLASH</label><input id="fc-prox" maxlength="80" placeholder="Ej: Hoy 7:00 pm"></div>
+            <div class="campo"><label>GRUPO WHATSAPP FLASH (opcional)</label><input id="fc-wa" maxlength="200" placeholder="https://chat.whatsapp.com/…"></div>
+            <div class="campo"><label>WEBHOOK n8n / WHATSAPP EN VIVO (opcional)</label><input id="fc-webhook" maxlength="250" placeholder="https://tu-n8n/webhook/bingo-flash"><small>Recibe cada bola, a pique y ganador en tiempo real para publicarlo en el grupo.</small></div>
+            <div id="fc-cola" class="chips" style="margin-bottom:10px"></div>
+            <div class="fijos-premios">
+                <div class="campo"><label>PREMIO 1º LUGAR (Bs)</label><input type="number" id="fc-p1" min="0"></div>
+                <div class="campo"><label>PREMIO 2º LUGAR (Bs)</label><input type="number" id="fc-p2" min="0"></div>
+                <div class="campo"><label>PREMIO 3º LUGAR (Bs)</label><input type="number" id="fc-p3" min="0"></div>
+                <div class="campo"><label>PREMIO LETRA (Bs)</label><input type="number" id="fc-pl" min="0"></div>
+            </div>
+            <details class="editar" style="margin-top:10px">
+                <summary>Asignar jugadores a las líneas (L1–L15)</summary>
+                <div id="fc-duenos" style="display:grid; grid-template-columns:repeat(3, 1fr); gap:6px; margin-top:8px"></div>
+            </details>
+            <button class="btn btn-oro btn-full" id="fc-guardar" type="button" style="margin-top:12px">Guardar configuración Flash</button>
+            <div class="msg-admin" id="msg-fc"></div>
+            <h3 style="margin-top:20px">PAGOS DE LÍNEAS FLASH</h3>
+            <div class="toggles" style="margin-bottom:8px">
+                <button class="btn btn-mini btn-oro" data-fl-pagos="reportado" type="button">Por confirmar</button>
+                <button class="btn btn-mini" data-fl-pagos="confirmado" type="button">Confirmados</button>
+                <button class="btn btn-mini" data-fl-pagos="rechazado" type="button">Rechazados</button>
+            </div>
+            <div id="fl-lista-pagos"></div>
+        </section>
+    </div>
     </div>
 </main>
 {% endblock %}

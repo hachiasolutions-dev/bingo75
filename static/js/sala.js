@@ -49,9 +49,38 @@
         a.onended = a.onerror = () => { sonando = false; siguiente(); };
         a.play().catch(() => { sonando = false; siguiente(); });
     }
-    function pintarSonido() { $('btn-sonido').textContent = sonido ? 'Voz activada' : 'Activar voz'; $('btn-sonido').classList.toggle('on', sonido); }
+    const ICO_VOZ_ON = '<svg class="ico-in" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a9 9 0 0 1 0 14"/></svg>';
+    const ICO_VOZ_OFF = '<svg class="ico-in" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>';
+    function pintarSonido() {
+        $('btn-sonido').innerHTML = (sonido ? ICO_VOZ_ON + ' Voz: ON' : ICO_VOZ_OFF + ' Voz: OFF');
+        $('btn-sonido').classList.toggle('on', sonido);
+    }
     $('btn-sonido').addEventListener('click', () => { sonido = !sonido; guardarLS('b75:sonido', sonido); pintarSonido(); });
+    if ($('btn-como-75')) {
+        $('btn-como-75').addEventListener('click', () => $('modal-como-75').classList.add('on'));
+        $('modal-como-75').addEventListener('click', e => { if (e.target.id === 'modal-como-75') e.currentTarget.classList.remove('on'); });
+    }
+    if ($('btn-probar-sonido')) {
+        $('btn-probar-sonido').addEventListener('click', () => {
+            if (!sonido) { sonido = true; guardarLS('b75:sonido', true); pintarSonido(); }
+            const muestra = (S && S.bolas && S.bolas.length) ? S.bolas[S.bolas.length - 1] : 75;
+            const a = new Audio(`/static/audio/${muestra}.mp3`);
+            a.play().then(() => toast(`Probando voz (${etiqueta(muestra)})`)).catch(() => toast('Sube el volumen del teléfono para escuchar el canto.'));
+        });
+    }
     pintarSonido();
+
+    // ---------- Vibración suave (teléfonos) y Wake Lock (pantalla despierta) ----------
+    function vibrar(patron) { try { if (navigator.vibrate) navigator.vibrate(patron); } catch (e) { } }
+    let wakeLock = null;
+    async function actualizarWakeLock() {
+        const quiere = !!(S && S.estado === 'jugando' && !document.hidden);
+        if (quiere && !wakeLock && 'wakeLock' in navigator) {
+            try { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release', () => { wakeLock = null; }); } catch (e) { }
+        } else if (!quiere && wakeLock) {
+            try { await wakeLock.release(); } catch (e) { } wakeLock = null;
+        }
+    }
 
     // ---------- Avisos ----------
     const colaAvisos = [];
@@ -301,14 +330,58 @@
             const clave = `${S.partida_id}:${premio.id}:${c.serial}`;
             if (p.faltan === 1 && !avisadosAPique.has(clave)) {
                 avisadosAPique.add(clave);
+                vibrar([80, 60, 80]);
                 toast(`Tu carta ${c.serial} está A PIQUE del ${premio.nombre}. ¡Atento!`);
+            } else if (p.faltan === 0 && !avisadosBingo.has(clave)) {
+                avisadosBingo.add(clave);
+                vibrar([120, 60, 120, 60, 180]);
             }
         });
         reordenar();
         aplicarVista();
     }
     const avisadosAPique = new Set();
-    setInterval(() => { if (S && cartones.length) pintarCartones(); }, 1000);
+    const avisadosBingo = new Set();
+    // Solo alterna la figura dibujada cuando hay 2+ figuras abiertas (evita recalcular y reordenar todo cada segundo en móviles)
+    function rotarFigurasEnCartas() {
+        if (!S || !cartones.length || !verFigura) return;
+        const conCanto = ['espera', 'jugando', 'pausa'].includes(S.estado);
+        const figurasAbiertas = conCanto ? S.premios.filter(p => p.mask && (p.tipo === 'figura' || p.tipo === 'doce') && p.estado !== 'cerrado'
+            && !(p.limite && S.bolas.length > p.limite)) : [];
+        if (figurasAbiertas.length <= 1) return;
+        const bolas = new Set(modoCartas === 'jugando' ? S.bolas : []);
+        const activo = modoCartas === 'jugando' && (S.estado === 'jugando' || S.estado === 'pausa');
+        const ahora = Date.now();
+        document.querySelectorAll('#cartones .carton:not(.oculta)').forEach(el => {
+            const c = cartones.find(x => x.serial === el.dataset.serial);
+            if (!c) return;
+            const candidatas = figurasAbiertas.filter(p => !(p.ganadores || []).some(g => g.serial === c.serial))
+                .map(p => ({ p, f: progreso(c.numeros, bolas, p).faltan }));
+            const piques = activo ? candidatas.filter(x => x.f <= 1) : [];
+            let elegida = null;
+            if (piques.length === 1) elegida = piques[0].p;
+            else if (piques.length > 1) elegida = piques[Math.floor(ahora / 2000) % piques.length].p;
+            else if (candidatas.length) elegida = candidatas[Math.floor(ahora / 3500) % candidatas.length].p;
+            if (!elegida || el.dataset.figId === elegida.id) return;
+            el.dataset.figId = elegida.id;
+            const mascara = new Set(elegida.mask);
+            const tag = el.querySelector('.fig-tag');
+            if (tag) {
+                tag.innerHTML = `<span class="ft-nom">${escHTML(elegida.nombre)}${elegida.figura ? ' · ' + escHTML(elegida.figura) : ''}</span>`
+                    + (piques.length ? `<span class="ft-n">${ico('fuego')} a pique${piques.length > 1 ? ' · ' + piques.length + ' figuras' : ''}</span>`
+                        : candidatas.length > 1 ? `<span class="ft-n">alternando ${candidatas.length}</span>` : '');
+                tag.classList.toggle('pique', piques.length > 0);
+            }
+            el.querySelectorAll('.casilla').forEach(cel => {
+                const i = Number(cel.dataset.i), r = Math.floor(i / 5), col = i % 5;
+                const en = mascara.has(i);
+                cel.classList.toggle('figura', en);
+                cel.classList.toggle('cr', en && col < 4 && mascara.has(i + 1));
+                cel.classList.toggle('cb', en && r < 4 && mascara.has(i + 5));
+            });
+        });
+    }
+    setInterval(rotarFigurasEnCartas, 1000);
 
     // Reacomoda las cartas: las más cercanas a un bingo suben, con animación de deslizamiento (FLIP)
     function reordenar() {
@@ -425,7 +498,7 @@
         ba.classList.toggle('vacia', !ult);
         ba.querySelector('.l').textContent = ult ? letraDe(ult) : '·';
         ba.querySelector('.n').textContent = ult || '--';
-        $('ultimas').innerHTML = bolasVis.slice(-6, -1).reverse().map(n => `<div class="bolita">${n}</div>`).join('');
+        $('ultimas').innerHTML = bolasVis.slice(-6, -1).reverse().map(n => `<div class="bolita"><i>${letraDe(n)}</i><b>${n}</b></div>`).join('');
         $('cant-bolas').textContent = `${bolasVis.length} / 75 bolas`;
         const set = new Set(bolasVis);
         const enTablero = window.LOGUEADO && modoJuego === 'tablero' && m === 'vivo';
@@ -689,7 +762,7 @@
                 }).join('');
                 marco.appendChild(est);
                 const nums = orden.map(i => g.numeros[i]).filter(Boolean);
-                caja.insertAdjacentHTML('beforeend', `<div class="gs-bolas">${nums.map((n, j) => `<span style="--k:${j}">${n}</span>`).join('')}</div>`);
+                caja.insertAdjacentHTML('beforeend', `<div class="gs-bolas">${nums.map((n, j) => `<span style="--k:${j}"><i>${letraDe(n)}</i>${n}</span>`).join('')}</div>`);
                 const m = caja.querySelector('.gs-monto');
                 if (m) contarHasta(m, Math.round(monto), 1200);
             }, fin + 250);
@@ -761,19 +834,31 @@
             || (modoCartas === 'proximo' && antes.venta_version !== S.venta_version);
         pintar();
         procesarEventos();
+        actualizarWakeLock();
         if (recargar && antes) cargarCartones();
         else if (antes && antes.partida_id !== S.partida_id) cargarMarcas();
     }
 
+    let esActual = null;
     function conectar() {
-        const es = new EventSource('/stream');
-        es.onmessage = ev => aplicar(JSON.parse(ev.data));
-        es.onerror = () => {
+        if (esActual) { try { esActual.close(); } catch (e) { } }
+        esActual = new EventSource('/stream');
+        esActual.onmessage = ev => aplicar(JSON.parse(ev.data));
+        esActual.onerror = () => {
             const tag = $('estado-tag');
             tag.textContent = 'RECONECTANDO…';
             tag.className = 'estado-tag';
         };
     }
+
+    // Al volver de WhatsApp u otra app: resincroniza al instante y reactiva Wake Lock
+    document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) {
+            fetch('/api/estado').then(r => r.json()).then(aplicar).catch(() => {});
+            if (!esActual || esActual.readyState === 2) conectar();
+        }
+        actualizarWakeLock();
+    });
 
     fetch('/api/estado').then(r => r.json()).then(j => { aplicar(j); return cargarCartones(); }).then(conectar);
 })();

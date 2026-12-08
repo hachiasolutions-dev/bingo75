@@ -16,14 +16,15 @@
     </section>
 
     <section class="panel" id="fiado" hidden>
-        <h2>MI FIADO</h2>
+        <h2>MI CRÉDITO KyD</h2>
         <div id="fiado-lista"></div>
-        <form id="form-deuda" hidden>
-            <p class="sub">Paga al pago móvil de la página y reporta la referencia:</p>
+        <form id="form-deuda" enctype="multipart/form-data" hidden>
+            <p class="sub">Paga al pago móvil de la página y reporta la referencia <b>o</b> sube el comprobante:</p>
             <div class="datos-pm" id="fiado-pm"></div>
-            <div class="campo"><label>BANCO DESDE EL QUE PAGASTE</label><input name="banco" maxlength="60" required placeholder="Ej: Banesco"></div>
-            <div class="campo"><label>NÚMERO DE REFERENCIA</label><input name="referencia" inputmode="numeric" required placeholder="Últimos 4 a 12 dígitos"></div>
-            <button class="btn btn-oro btn-full" type="submit">REPORTAR PAGO DEL FIADO</button>
+            <div class="campo"><label>COMPROBANTE DE PAGO (foto opcional)</label><input type="file" name="comprobante" accept="image/*"></div>
+            <div class="campo"><label>BANCO DESDE EL QUE PAGASTE <small>(opcional si subes foto)</small></label><input name="banco" maxlength="60" placeholder="Ej: Banesco"></div>
+            <div class="campo"><label>NÚMERO DE REFERENCIA <small>(opcional si subes foto)</small></label><input name="referencia" inputmode="numeric" placeholder="Últimos 4 a 12 dígitos"></div>
+            <button class="btn btn-oro btn-full" type="submit">REPORTAR PAGO DE CRÉDITO KyD</button>
             <div class="msg-admin" id="msg-deuda"></div>
         </form>
     </section>
@@ -52,7 +53,7 @@
     const tarjeta = c => {
         const [t, cls, sub] = ESTADOS[c.estado] || [c.estado, '', ''];
         const extra = c.estado === 'reservado' && c.vence_en != null ? ` · se libera en ${mmss(c.vence_en)}` : (c.referencia && c.referencia !== 'REGALO' ? ` · ref. ${escHTML(c.referencia)}` : '');
-        const marca = c.regalo ? ' · de regalo' : c.fiado ? ' · fiado' : '';
+        const marca = c.regalo ? ' · de regalo' : c.fiado ? ' · Crédito KyD' : '';
         return `<section class="panel mi-carton est-${cls} cat-${c.categoria}">
             <div class="mi-top"><div><span class="mont mi-num">${escHTML(c.serial)}</span> <span class="cat-chip cat-${c.categoria}">${NOMBRE_COLOR[c.categoria] || ''}</span><div class="sub" style="margin:2px 0 0">${sub}${marca}${extra}</div></div>
             <span class="est ${cls}">${t}</span></div>
@@ -96,9 +97,13 @@
     }
     $('form-deuda').addEventListener('submit', async e => {
         e.preventDefault();
-        const j = await postJSON('/api/deudas', Object.fromEntries(new FormData(e.target)));
+        let j = { ok: false, mensaje: 'Error de conexión' };
+        try {
+            const r = await fetch('/api/deudas', { method: 'POST', headers: { 'X-CSRF': CSRF }, body: new FormData(e.target) });
+            j = await r.json();
+        } catch (er) { }
         $('msg-deuda').textContent = j.mensaje; $('msg-deuda').className = 'msg-admin ' + (j.ok ? 'ok' : 'error');
-        if (j.ok) { cargarFiado(); if (window.revisarCuenta) window.revisarCuenta(); }
+        if (j.ok) { e.target.reset(); cargarFiado(); if (window.revisarCuenta) window.revisarCuenta(); }
     });
     cargar(); cargarFiado();
     // En vivo: cuando el admin confirma o rechaza un pago, se actualiza al instante

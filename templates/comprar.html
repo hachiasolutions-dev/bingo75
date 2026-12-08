@@ -33,6 +33,7 @@
     </section>
 
     <div class="nota-color nota-canto" id="nota-canto" hidden>{{ icono('vivo', 'ico-in') }} Hay un canto en vivo: lo que compres ahora juega en el <b>próximo</b> canto.</div>
+    <div class="nota-color nota-canto" id="campana-ref" hidden></div>
     <div class="mi-rango-venta" id="mi-rango" hidden></div>
 
     <!-- Encuesta activa (si hay) -->
@@ -68,9 +69,14 @@
     <section class="panel">
         <div class="cartones-head">
             <h2><span id="titulo-grid">CARTONES DISPONIBLES</span> <span id="cnt-disp" class="sub-inline"></span></h2>
-            <div class="toggles">
-                <label class="toggle"><input type="checkbox" id="ver-apartados" checked> Ver apartados</label>
-                <input id="buscar" class="buscar" placeholder="Buscar por serial…">
+            <div class="toggles compra-controles">
+                <label class="toggle"><input type="checkbox" id="solo-disp"> Solo disponibles</label>
+                <label class="toggle" id="wrap-apartados"><input type="checkbox" id="ver-apartados" checked> Ver apartados</label>
+                <div class="azar-box" id="azar-box">
+                    <select id="azar-cant" aria-label="Cantidad al azar"><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4" selected>4</option></select>
+                    <button class="btn btn-oro btn-mini" id="btn-azar" type="button">Elegir al azar</button>
+                </div>
+                <input id="buscar" class="buscar" placeholder="Buscar seriales (ej: 0058 0032 0132)…">
             </div>
         </div>
         <div class="leyenda-venta" id="leyenda-venta"><span class="lv libre">Libre</span><span class="lv gris">Apartado (se puede liberar)</span><span class="lv amar">Pago en revisión</span><span class="lv mio">Tuyo</span><span class="lv vend">Vendido</span></div>
@@ -95,7 +101,7 @@
     <div class="aviso pago">
         <div class="pago-tabs" id="pago-tabs">
             <button type="button" data-modo="pago" class="on">Pagar</button>
-            <button type="button" data-modo="fiar" id="tab-fiar">Fiar</button>
+            <button type="button" data-modo="fiar" id="tab-fiar">Crédito KyD</button>
         </div>
         <div id="modo-pago">
             <h2>PAGO MÓVIL</h2>
@@ -110,10 +116,12 @@
                 <div class="datos-pm" id="datos-pm"></div>
             </div>
             <div class="datos-pm" id="sel-pago"></div>
-            <form id="form-pago">
+            <form id="form-pago" enctype="multipart/form-data">
                 <div id="campos-pago">
-                    <div class="campo"><label>BANCO DESDE EL QUE PAGASTE</label><input name="banco" maxlength="60" placeholder="Ej: Banesco"></div>
-                    <div class="campo"><label>NÚMERO DE REFERENCIA</label><input name="referencia" inputmode="numeric" placeholder="Últimos 4 a 12 dígitos"></div>
+                    <p class="sub" style="margin:0 0 8px">Puedes escribir la referencia <b>o</b> subir la foto del comprobante (no hace falta llenar ambos).</p>
+                    <div class="campo"><label>COMPROBANTE DE PAGO (foto opcional)</label><input type="file" name="comprobante" id="pago-comp" accept="image/*"></div>
+                    <div class="campo"><label>BANCO DESDE EL QUE PAGASTE <small>(opcional si subes foto)</small></label><input name="banco" maxlength="60" placeholder="Ej: Banesco"></div>
+                    <div class="campo"><label>NÚMERO DE REFERENCIA <small>(opcional si subes foto)</small></label><input name="referencia" inputmode="numeric" placeholder="Últimos 4 a 12 dígitos"></div>
                     <div class="campo"><label>TELÉFONO DESDE EL QUE PAGASTE (opcional)</label><input name="telefono_pago" inputmode="tel" placeholder="0414-1234567"></div>
                 </div>
                 <div class="msg-admin" id="pago-msg"></div>
@@ -124,22 +132,22 @@
             </form>
         </div>
         <div id="modo-fiar" hidden>
-            <h2>FIAR</h2>
+            <h2>CRÉDITO KyD</h2>
             <div class="monto mont" id="fiar-monto"></div>
             <div class="fiado-terminos">
-                <b>Antes de fiar, ten en cuenta:</b>
+                <b>Antes de usar Crédito KyD, ten en cuenta:</b>
                 <ul>
-                    <li>Tienes <b id="fiar-dias">3</b> días para pagar. Lo fiado va a precio completo.</li>
+                    <li>Tienes <b id="fiar-dias">3</b> días para pagar. Con Crédito KyD los cartones van a precio completo.</li>
                     <li>Si no pagas a tiempo, <b>no podrás jugar hasta pagar</b> y perderás puntos cada día de atraso.</li>
                     <li>Si ganas un premio mientras debes, se descuenta lo que debes y se te transfiere la diferencia.</li>
                 </ul>
                 <div id="fiar-cupo"></div>
             </div>
-            <label class="toggle"><input type="checkbox" id="fiar-acepto"> Acepto las condiciones del fiado</label>
+            <label class="toggle"><input type="checkbox" id="fiar-acepto"> Acepto las condiciones de Crédito KyD</label>
             <div class="msg-admin" id="fiar-msg"></div>
             <div class="fila-btns" style="justify-content:center; margin-top:12px">
                 <button class="btn" type="button" data-cerrar>Volver</button>
-                <button class="btn btn-oro" type="button" id="btn-fiar">FIAR MIS CARTONES</button>
+                <button class="btn btn-oro" type="button" id="btn-fiar">USAR CRÉDITO KyD</button>
             </div>
         </div>
     </div>

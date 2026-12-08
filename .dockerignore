@@ -1,6 +1,11 @@
 .env
 *.db
+*.db-wal
+*.db-shm
 demo_credenciales.txt
 __pycache__/
 .git/
+.claude/
 PLAN_CAMBIOS.md
+backups/
+comprobantes/

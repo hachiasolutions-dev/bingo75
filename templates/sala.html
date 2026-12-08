@@ -14,7 +14,7 @@
                     <div class="barra" style="margin-top:6px"><div id="barra"></div></div>
                 </div>
                 <div class="ultimas" id="ultimas"></div>
-                <div class="resumen-bolas"><span id="cant-bolas">0 / 75 bolas</span><button id="btn-sonido" class="toggle" type="button">Activar voz</button></div>
+                <div class="resumen-bolas"><span id="cant-bolas">0 / 75 bolas</span><div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap"><button id="btn-sonido" class="toggle btn-voz" type="button"></button><button id="btn-probar-sonido" class="toggle" type="button" title="Probar volumen de la voz">Probar</button><button id="btn-como-75" class="toggle btn-ayuda" type="button">¿Cómo se juega?</button></div></div>
             </div>
         </section>
         <section class="panel a-premio premio-actual">
@@ -138,6 +138,35 @@
         <h2 id="aviso-titulo"></h2>
         <p id="aviso-texto"></p>
         <button class="btn btn-oro" id="aviso-cerrar" type="button">ENTENDIDO</button>
+    </div>
+</div>
+
+<!-- Popup animado: ¿Cómo se juega Bingo 75? -->
+<div class="overlay" id="modal-como-75">
+    <div class="aviso modal-como">
+        <div class="etiqueta-chica">GUÍA RÁPIDA</div>
+        <h2 class="mont" style="margin:4px 0 8px">¿CÓMO SE JUEGA BINGO 75?</h2>
+        <div class="como-demo demo-75" aria-hidden="true">
+            <div class="como-bola-bar">
+                <span class="cb b1">B-7</span><span class="cb b2">I-22</span><span class="cb b3">N-38</span><span class="cb b4">G-51</span><span class="cb b5">O-68</span>
+            </div>
+            <div class="como-carta-75">
+                <div class="ch">B</div><div class="ch">I</div><div class="ch">N</div><div class="ch">G</div><div class="ch">O</div>
+                <div class="cc s1">7</div><div class="cc">19</div><div class="cc">33</div><div class="cc">48</div><div class="cc">62</div>
+                <div class="cc">11</div><div class="cc s2">22</div><div class="cc">40</div><div class="cc">55</div><div class="cc">70</div>
+                <div class="cc">4</div><div class="cc">27</div><div class="cc lib">★</div><div class="cc">49</div><div class="cc">65</div>
+                <div class="cc">14</div><div class="cc">29</div><div class="cc">44</div><div class="cc s3">51</div><div class="cc">72</div>
+                <div class="cc">9</div><div class="cc">18</div><div class="cc">36</div><div class="cc">58</div><div class="cc s4">68</div>
+            </div>
+            <div class="como-pill">¡A PIQUE → ¡BINGO!</div>
+        </div>
+        <ol class="como-pasos">
+            <li><b>Compra tus cartones:</b> cada cartón trae 4 cartas (Amarilla, Azul o Roja armada por ti) y juega todos los premios a la vez.</li>
+            <li><b>Sigue el canto en vivo:</b> las bolas salen en tiempo real. Puedes jugar en <b>Automático</b>, marcar en tus cartas o en el tablero.</li>
+            <li><b>Gana 4+ premios:</b> <b>Bingo Rápido</b> (líneas, diagonales, esquinas o cruces), <b>Figura</b>, <b>Bingo 12</b> y <b>Cartón Lleno</b>.</li>
+            <li><b>Pulsa ¡BINGO!:</b> cuando tu carta se ilumine en rojo, pulsa el botón. Hay una pausa para empates y luego se celebra tu carta ganadora.</li>
+        </ol>
+        <button class="btn btn-oro btn-full" type="button" onclick="document.getElementById('modal-como-75').classList.remove('on')">¡ENTENDIDO, A JUGAR!</button>
     </div>
 </div>
 {% endblock %}
