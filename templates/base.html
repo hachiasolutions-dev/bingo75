@@ -20,17 +20,17 @@
 <body style="--logo-url: url('{{ url_for('static', filename='img/logo.webp') }}')">
     <header class="topbar">
         {% set ruta = request.endpoint %}
-        <a class="marca" href="{{ url_for('flash_sala') if ruta == 'flash_sala' else url_for('sala') }}">
+        <a class="marca" href="{{ url_for('lobby') }}" title="Ir al inicio Bingo KyD">
             <img src="{{ url_for('static', filename='img/logo.webp') }}" alt="{{ nombre_sitio }}" draggable="false">
-            {% if ruta == 'flash_sala' %}<span>BINGO <b>FLASH</b> <i>KyD</i></span>{% else %}<span>BINGO <b>75</b> <i>KyD</i></span>{% endif %}
+            {% if ruta == 'flash_sala' %}<span>BINGO <b>FLASH</b> <i>KyD</i></span>{% elif ruta == 'lobby' %}<span>BINGO <b>KyD</b></span>{% else %}<span>BINGO <b>75</b> <i>KyD</i></span>{% endif %}
         </a>
-        {% if ruta not in ('login', 'registro', 'recuperar') %}
+        {% if ruta not in ('login', 'registro', 'recuperar', 'lobby') %}
         <div class="modo-switcher" aria-label="Modo de juego">
             <a href="{{ url_for('sala') }}" class="{{ 'on' if ruta != 'flash_sala' }}" id="sw-b75">Bingo 75{% if vivo_b75 %}<span class="vivo-dot" title="En vivo"></span>{% endif %}</a>
             <a href="{{ url_for('flash_sala') }}" class="{{ 'on' if ruta == 'flash_sala' }}" id="sw-flash">Bingo Flash{% if vivo_flash %}<span class="vivo-dot" title="En vivo"></span>{% endif %}</a>
         </div>
         {% endif %}
-        {% if ruta not in ('admin', 'login', 'registro', 'recuperar', 'flash_sala') %}
+        {% if ruta not in ('admin', 'login', 'registro', 'recuperar', 'flash_sala', 'lobby') %}
         <!-- Las 4 secciones del cliente: arriba en computadora, barra de bolitas abajo en el teléfono -->
         <nav class="secciones" aria-label="Secciones">
             <a href="{{ url_for('comprar') }}" class="{{ 'activo' if ruta == 'comprar' }}"><span class="bola-nav">{{ icono('comprar') }}</span><span>Comprar</span></a>

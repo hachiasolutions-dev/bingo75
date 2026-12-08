@@ -100,9 +100,9 @@ def clave_tel(t):
 # El admin se reconoce por el TELÉFONO (fijo), no por el alias (que el usuario puede cambiar)
 ADMINS_TEL = {clave_tel(t) for t in os.environ.get('ADMIN_TELEFONOS', '').split(',') if len(clave_tel(t)) == 10}
 WHATSAPP_ENV = os.environ.get('WHATSAPP_GRUPO_URL', '').strip()
-NOMBRE_SITIO = os.environ.get('NOMBRE_SITIO', 'Bingo 75 KyD').strip() or 'Bingo 75 KyD'
-if NOMBRE_SITIO in ('Bingo Flash 75', 'Bingo 75'):
-    NOMBRE_SITIO = 'Bingo 75 KyD'
+NOMBRE_SITIO = os.environ.get('NOMBRE_SITIO', 'Bingo KyD').strip() or 'Bingo KyD'
+if NOMBRE_SITIO in ('Bingo Flash 75', 'Bingo 75', 'Bingo 75 KyD'):
+    NOMBRE_SITIO = 'Bingo KyD'
 INTEGRACION_TOKEN = os.environ.get('INTEGRACION_TOKEN', '').strip()   # para n8n (bingo cantado por WhatsApp)
 
 app = Flask(__name__)
@@ -1916,7 +1916,7 @@ def login():
                 session.permanent = True
                 destino = request.args.get('next') or ''
                 return redirect(destino if destino.startswith('/') and not destino.startswith('//')
-                                else url_for('sala'))
+                                else url_for('lobby'))
             _intentos.setdefault(ip, []).append(time.time())
             flash('Usuario o contraseña incorrectos.', 'error')
     return render_template('login.html', alias=alias)
@@ -1925,7 +1925,7 @@ def login():
 @app.route('/logout', methods=['POST'])
 def logout():
     session.clear()
-    return redirect(url_for('login'))
+    return redirect(url_for('lobby'))
 
 
 @app.route('/recuperar', methods=['GET', 'POST'])
@@ -2150,9 +2150,27 @@ def api_modo():
 
 
 # ----------------------------------------------------------------------------
-# Sala en vivo + API del jugador
+# Lobby principal (Bingo KyD) + Sala en vivo (/bingo75) + API del jugador
 # ----------------------------------------------------------------------------
 @app.route('/')
+def lobby():
+    c = db()
+    info = info_rango(c, g.usuario) if g.usuario else None
+    fl = flash_juego.snapshot(g.usuario['id'] if g.usuario else None) if 'flash_juego' in globals() else {}
+    return render_template(
+        'lobby.html',
+        info=info,
+        b75_estado=juego.estado,
+        b75_proximo=juego.extra.get('proximo_canto') or '',
+        b75_meta=juego.meta,
+        b75_precio=float(cfg('precio_carton', c) or 0),
+        fl_vivo=bool(fl.get('en_vivo')),
+        fl_rondas=fl.get('rondas') or [],
+        fl_precio=(fl.get('config') or {}).get('precio_linea', 500),
+    )
+
+
+@app.route('/bingo75')
 def sala():
     return render_template('sala.html')
 

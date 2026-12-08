@@ -1,0 +1,618 @@
+/* =====================================================================================
+   BINGO KyD — LOBBY 3D CINEMATOGRÁFICO (Pantalla Dividida 50/50)
+   ===================================================================================== */
+.lb-page {
+    position: relative;
+    min-height: calc(100vh - 68px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    isolation: isolate;
+    background: #040404;
+    padding: 0;
+}
+
+/* =====================================================================================
+   MEDALLÓN 3D SÓLIDO (12 capas metálicas + giro a velocidades variables + órbita externa)
+   ===================================================================================== */
+.lb-med-wrap {
+    position: relative;
+    width: 222px;
+    height: 222px;
+    margin: 0 auto 12px;
+    perspective: 1200px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+    z-index: 25;
+}
+@media (min-width: 1400px) and (min-height: 780px) {
+    .lb-med-wrap:not(.big) { width: 248px; height: 248px; }
+}
+.lb-med-wrap.big {
+    width: clamp(240px, 46vw, 310px);
+    height: clamp(240px, 46vw, 310px);
+    margin: 44px auto 66px;
+}
+
+.lb-med-glow {
+    position: absolute;
+    inset: -44px;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(255, 218, 110, 0.5) 0%, rgba(197, 160, 89, 0.18) 44%, transparent 72%);
+    filter: blur(10px);
+    pointer-events: none;
+    animation: lb-glow-pulse 3.6s ease-in-out infinite;
+    transition: transform 240ms ease, opacity 240ms ease;
+}
+.lb-med-wrap:hover .lb-med-glow { transform: scale(1.14); opacity: 1; }
+@keyframes lb-glow-pulse {
+    0%, 100% { transform: scale(0.92); opacity: 0.78; }
+    50% { transform: scale(1.08); opacity: 1; }
+}
+
+/* Doble aro giroscópico 3D fino alrededor del canto */
+.lb-gyro {
+    position: absolute;
+    inset: -16px;
+    border-radius: 50%;
+    border: 2px solid transparent;
+    border-top-color: #fff3c4;
+    border-bottom-color: #d4a843;
+    pointer-events: none;
+    animation: lb-gyro-1 5.8s linear infinite;
+}
+.lb-gyro.g2 {
+    inset: -28px;
+    border-width: 1.5px;
+    border-color: transparent;
+    border-left-color: #ffe082;
+    border-right-color: rgba(212, 168, 67, 0.65);
+    animation: lb-gyro-2 9s linear infinite;
+}
+@keyframes lb-gyro-1 { to { transform: rotateX(62deg) rotateZ(360deg); } }
+@keyframes lb-gyro-2 { to { transform: rotateY(62deg) rotateZ(-360deg); } }
+
+/* Contenedor 3D del medallón (controlado por motor JS de velocidades variables) */
+.lb-coin-pivot {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    transform-style: preserve-3d;
+    pointer-events: none;
+}
+.lb-coin {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    transform-style: preserve-3d;
+    will-change: transform;
+}
+
+/* 12 discos de grosor metálico real (22px de canto dorado) */
+.lb-z {
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    pointer-events: none;
+    background: linear-gradient(135deg, #523606, #ffefad 24%, #9c6e1b 50%, #fff6d1 76%, #523606);
+    border: 1px solid rgba(255, 240, 185, 0.55);
+}
+.lb-z.z1  { transform: translateZ(-11px); }
+.lb-z.z2  { transform: translateZ(-9px); }
+.lb-z.z3  { transform: translateZ(-7px); }
+.lb-z.z4  { transform: translateZ(-5px); }
+.lb-z.z5  { transform: translateZ(-3px); }
+.lb-z.z6  { transform: translateZ(-1px); }
+.lb-z.z7  { transform: translateZ(1px); }
+.lb-z.z8  { transform: translateZ(3px); }
+.lb-z.z9  { transform: translateZ(5px); }
+.lb-z.z10 { transform: translateZ(7px); }
+.lb-z.z11 { transform: translateZ(9px); }
+.lb-z.z12 { transform: translateZ(11px); }
+
+.lb-face {
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    backface-visibility: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 15px;
+    overflow: hidden;
+    background: radial-gradient(circle at 30% 24%, #42300c 0%, #151005 56%, #050402 100%);
+    border: 4px solid #f7d57a;
+    box-shadow:
+        0 24px 64px rgba(0, 0, 0, 0.88),
+        0 0 50px rgba(255, 204, 77, 0.58),
+        inset 0 0 30px rgba(255, 224, 130, 0.32);
+}
+.lb-face.front { transform: translateZ(12px); }
+.lb-face.back  { transform: rotateY(180deg) translateZ(12px); }
+.lb-face img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    filter: drop-shadow(0 8px 22px rgba(255, 204, 77, 0.7));
+}
+.lb-face::after {
+    content: '';
+    position: absolute;
+    inset: -38%;
+    background: linear-gradient(115deg, transparent 36%, rgba(255, 250, 220, 0.55) 50%, transparent 64%);
+    transform: translateX(-125%);
+    animation: lb-sheen-pass 3.4s ease-in-out infinite;
+}
+@keyframes lb-sheen-pass {
+    0%, 45% { transform: translateX(-125%); }
+    100% { transform: translateX(125%); }
+}
+
+/* Anillo orbital EXTERNO de 5 bolitas B-I-N-G-O (nunca se atraviesan por encima del logo) */
+.lb-orbit {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: 4;
+}
+.lb-oball {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 38px;
+    height: 38px;
+    margin: -19px 0 0 -19px;
+    border-radius: 50%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    font: 900 0.78rem 'Montserrat', sans-serif;
+    color: #1f1301;
+    background: radial-gradient(circle at 30% 25%, #ffffff 0 14%, #ffe082 34%, #d49b2a 68%, #6b4606 100%);
+    box-shadow:
+        0 8px 18px rgba(0, 0, 0, 0.75),
+        0 0 18px rgba(255, 214, 102, 0.78),
+        inset 0 -3px 6px rgba(70, 42, 0, 0.5);
+    will-change: transform;
+}
+.lb-oball small { font-size: 0.45rem; line-height: 1; opacity: 0.9; }
+.lb-oball b { font-size: 0.76rem; line-height: 1; }
+.lb-med-wrap.big .lb-oball { width: 44px; height: 44px; margin: -22px 0 0 -22px; }
+.lb-med-wrap.big .lb-oball b { font-size: 0.86rem; }
+
+/* Hint sutil debajo del medallón */
+.lb-med-hint {
+    font: 800 0.64rem 'Montserrat', sans-serif;
+    letter-spacing: 1.4px;
+    text-transform: uppercase;
+    color: rgba(255, 224, 130, 0.72);
+    margin-bottom: 6px;
+    text-shadow: 0 2px 10px rgba(0, 0, 0, 0.9);
+}
+
+/* Chispas explosivas */
+.lb-spark {
+    position: fixed;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #fff6cf;
+    box-shadow: 0 0 12px #ffd54f, 0 0 22px #ffae00;
+    pointer-events: none;
+    z-index: 9500;
+}
+
+/* =====================================================================================
+   PANTALLA DIVIDIDA CINEMATOGRÁFICA 50/50 (EXPANSIVA 64% / 36%)
+   ===================================================================================== */
+.lbb-split {
+    position: relative;
+    width: 100%;
+    min-height: calc(100vh - 68px);
+    display: flex;
+    overflow: hidden;
+}
+.lbb-half {
+    position: relative;
+    flex: 1 1 0%;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 96px 46px 86px;
+    text-decoration: none;
+    color: var(--texto);
+    overflow: hidden;
+    transition: flex-grow 520ms cubic-bezier(0.22, 1, 0.36, 1), filter 420ms ease, opacity 420ms ease;
+}
+.lbb-half.h-75 {
+    padding-right: 170px;
+    background:
+        radial-gradient(ellipse 85% 65% at 35% 14%, rgba(255, 204, 77, 0.28), transparent 62%),
+        linear-gradient(145deg, #1b1305 0%, #090704 60%, #050505 100%);
+    border-right: 1px solid rgba(255, 224, 130, 0.22);
+}
+.lbb-half.h-flash {
+    padding-left: 170px;
+    background:
+        radial-gradient(ellipse 85% 65% at 65% 14%, rgba(0, 230, 118, 0.24), transparent 62%),
+        radial-gradient(ellipse 60% 50% at 85% 85%, rgba(56, 189, 248, 0.16), transparent 65%),
+        linear-gradient(215deg, #061c17 0%, #050a0d 60%, #040507 100%);
+}
+/* Expansión dinámica al acercar mouse o tocar */
+.lbb-split.act-75 .h-75 { flex-grow: 1.6; }
+.lbb-split.act-75 .h-flash { flex-grow: 0.9; opacity: 0.5; filter: saturate(0.45); }
+.lbb-split.act-flash .h-flash { flex-grow: 1.6; }
+.lbb-split.act-flash .h-75 { flex-grow: 0.9; opacity: 0.5; filter: saturate(0.45); }
+
+/* Reflector dramático superior */
+.lbb-beam {
+    position: absolute;
+    top: -15%;
+    left: 50%;
+    width: 68%;
+    height: 130%;
+    transform: translateX(-50%) rotate(-8deg);
+    background: conic-gradient(from 162deg at 50% 0%, transparent 0deg, rgba(255, 224, 130, 0.28) 14deg, rgba(255, 245, 205, 0.42) 18deg, rgba(255, 214, 102, 0.18) 24deg, transparent 36deg);
+    filter: blur(16px);
+    opacity: 0.35;
+    pointer-events: none;
+    transition: opacity 420ms ease, transform 600ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.h-flash .lbb-beam {
+    transform: translateX(-50%) rotate(8deg);
+    background: conic-gradient(from 162deg at 50% 0%, transparent 0deg, rgba(0, 230, 118, 0.28) 14deg, rgba(160, 255, 210, 0.4) 18deg, rgba(56, 189, 248, 0.22) 24deg, transparent 36deg);
+}
+.lbb-half:hover .lbb-beam,
+.lbb-split.act-75 .h-75 .lbb-beam,
+.lbb-split.act-flash .h-flash .lbb-beam {
+    opacity: 1;
+    transform: translateX(-50%) rotate(0deg) scaleX(1.18);
+}
+
+/* Marca de agua gigante "75" y "FLASH" posicionada ABAJO */
+.lbb-bg-word {
+    position: absolute;
+    bottom: -10px;
+    left: 50%;
+    transform: translateX(-50%);
+    font: 900 clamp(7.5rem, 15vw, 14.5rem) 'Montserrat', sans-serif;
+    letter-spacing: -6px;
+    line-height: 0.82;
+    color: rgba(255, 224, 130, 0.085);
+    pointer-events: none;
+    user-select: none;
+    z-index: 1;
+    transition: transform 550ms cubic-bezier(0.22, 1, 0.36, 1), color 420ms ease;
+}
+.h-flash .lbb-bg-word {
+    bottom: 2px;
+    color: rgba(0, 230, 118, 0.085);
+    letter-spacing: 2px;
+    font-size: clamp(4.2rem, 9.2vw, 8.8rem);
+}
+.lbb-half:hover .lbb-bg-word,
+.lbb-split.act-75 .h-75 .lbb-bg-word {
+    transform: translate(-50%, -10px) scale(1.06);
+    color: rgba(255, 224, 130, 0.18);
+}
+.lbb-half.h-flash:hover .lbb-bg-word,
+.lbb-split.act-flash .h-flash .lbb-bg-word {
+    transform: translate(-50%, -10px) scale(1.06);
+    color: rgba(0, 230, 118, 0.19);
+}
+
+/* Medallón 3D grande en la parte SUPERIOR del eje central */
+.lbb-center-hub {
+    position: absolute;
+    left: 50%;
+    top: 52px;
+    transform: translateX(-50%);
+    z-index: 25;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    pointer-events: none;
+    transition: left 520ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.lbb-center-hub .lb-med-wrap { margin-bottom: 52px; }
+.lbb-split.act-75 .lbb-center-hub { left: 64%; }
+.lbb-split.act-flash .lbb-center-hub { left: 36%; }
+.lbb-center-hub .lb-med-wrap,
+.lbb-center-hub .lbb-user-pill { pointer-events: auto; }
+
+.lbb-user-pill {
+    padding: 7px 15px;
+    border-radius: 30px;
+    background: rgba(8, 8, 8, 0.92);
+    border: 1px solid rgba(255, 224, 130, 0.55);
+    backdrop-filter: blur(10px);
+    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.85);
+    font-size: 0.8rem;
+    font-weight: 800;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+}
+.lbb-user-pill a { color: var(--oro-claro); text-decoration: none; }
+
+/* Contenido de cada lado */
+.lbb-inner {
+    position: relative;
+    z-index: 4;
+    max-width: 390px;
+    width: 100%;
+    text-align: center;
+}
+
+.lba-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 14px;
+    border-radius: 24px;
+    font: 900 0.7rem 'Montserrat', sans-serif;
+    letter-spacing: 1.4px;
+    background: rgba(255, 214, 102, 0.16);
+    border: 1px solid rgba(255, 214, 102, 0.55);
+    color: var(--oro-claro);
+    margin-bottom: 14px;
+}
+.c-flash .lba-badge {
+    background: rgba(0, 230, 118, 0.16);
+    border-color: rgba(0, 230, 118, 0.6);
+    color: #9effc7;
+}
+.lba-badge.vivo {
+    background: rgba(255, 23, 68, 0.28) !important;
+    border-color: #ff1744 !important;
+    color: #ffb3c1 !important;
+    animation: parpadeo 1.2s infinite;
+}
+
+/* =====================================================================================
+   MINIATURAS INTERACTIVAS: CARTÓN 5x5 COMPLETO (75) Y 3 LÍNEAS L1-L3 (FLASH)
+   ===================================================================================== */
+.lb-demo-card {
+    position: relative;
+    width: 266px;
+    margin: 0 auto 16px;
+    padding: 11px 12px;
+    border-radius: 18px;
+    background: linear-gradient(155deg, rgba(39, 29, 9, 0.96), rgba(11, 10, 7, 0.98));
+    border: 2px solid rgba(255, 224, 130, 0.62);
+    box-shadow: 0 18px 42px rgba(0, 0, 0, 0.75), inset 0 0 24px rgba(255, 214, 102, 0.18);
+    transform: perspective(900px) rotateX(0deg) rotateY(0deg) translateY(0);
+    transition: transform 380ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 380ms ease, border-color 380ms ease;
+}
+.lbb-half.h-75:hover .lb-demo-card,
+.lbb-split.act-75 .h-75 .lb-demo-card {
+    transform: perspective(900px) rotateX(6deg) rotateY(4deg) translateY(-8px) scale(1.05);
+    border-color: #ffe082;
+    box-shadow: 0 26px 54px rgba(0, 0, 0, 0.85), 0 0 38px rgba(255, 214, 102, 0.42), inset 0 0 28px rgba(255, 214, 102, 0.24);
+}
+
+.c-flash .lb-demo-card {
+    width: 286px;
+    background: linear-gradient(155deg, rgba(10, 34, 26, 0.96), rgba(6, 10, 13, 0.98));
+    border-color: rgba(0, 230, 118, 0.58);
+    box-shadow: 0 18px 42px rgba(0, 0, 0, 0.75), inset 0 0 24px rgba(0, 230, 118, 0.16);
+}
+.lbb-half.h-flash:hover .lb-demo-card,
+.lbb-split.act-flash .h-flash .lb-demo-card {
+    transform: perspective(900px) rotateX(6deg) rotateY(-4deg) translateY(-8px) scale(1.05);
+    border-color: #69f0ae;
+    box-shadow: 0 26px 54px rgba(0, 0, 0, 0.85), 0 0 38px rgba(0, 230, 118, 0.38), inset 0 0 28px rgba(0, 230, 118, 0.22);
+}
+
+/* Cartón 5x5 completo de Bingo 75 */
+.lb-b75-grid {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 4px;
+    width: 100%;
+}
+.lb-b75-grid span {
+    font: 900 0.76rem 'Montserrat', sans-serif;
+    letter-spacing: 1px;
+    color: var(--oro-claro);
+    text-align: center;
+    padding-bottom: 2px;
+    text-shadow: 0 0 10px rgba(255, 214, 102, 0.5);
+}
+.lb-b75-grid i {
+    font-style: normal;
+    font: 800 0.68rem 'Inter', sans-serif;
+    background: #1b1812;
+    border: 1px solid rgba(255, 224, 130, 0.14);
+    color: #c8c1b0;
+    border-radius: 6px;
+    padding: 5px 0;
+    text-align: center;
+    transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), background 220ms ease, color 220ms ease, box-shadow 220ms ease;
+}
+.lb-b75-grid i.lib {
+    background: linear-gradient(145deg, #ffe082, #c59633);
+    color: #211402;
+    font-weight: 900;
+    border-color: #fff3c4;
+}
+.lb-b75-grid i.marcado {
+    background: linear-gradient(145deg, #fff1a8, #f5b82e);
+    color: #1b1001;
+    font-weight: 900;
+    border-color: #fff9db;
+    transform: scale(1.1);
+    box-shadow: 0 0 14px rgba(255, 213, 79, 0.92);
+}
+.lb-b75-grid i.win-pulse {
+    animation: lb-cell-bingo 0.55s ease-in-out 2;
+}
+@keyframes lb-cell-bingo {
+    0%, 100% { transform: scale(1.08); box-shadow: 0 0 14px rgba(255, 213, 79, 0.95); }
+    50% { transform: scale(1.18); box-shadow: 0 0 24px rgba(255, 240, 160, 1); }
+}
+
+.lb-demo-banner {
+    position: absolute;
+    left: 50%;
+    bottom: 8px;
+    transform: translate(-50%, 8px) scale(0.9);
+    opacity: 0;
+    pointer-events: none;
+    padding: 4px 12px;
+    border-radius: 20px;
+    font: 900 0.68rem 'Montserrat', sans-serif;
+    letter-spacing: 1.5px;
+    background: linear-gradient(135deg, #fff2ad, #e6a825);
+    color: #1c1101;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.75), 0 0 18px rgba(255, 213, 79, 0.85);
+    transition: opacity 240ms ease, transform 280ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.lb-demo-banner.on {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+}
+
+/* 3 líneas L1, L2, L3 de Bingo Flash */
+.lb-fl-rows {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    width: 100%;
+}
+.lb-fl-hdr {
+    display: grid;
+    grid-template-columns: 28px repeat(5, 1fr) 44px;
+    gap: 4px;
+    font: 900 0.65rem 'Montserrat', sans-serif;
+    color: #7dffb3;
+    text-align: center;
+    opacity: 0.9;
+}
+.lb-fl-row {
+    display: grid;
+    grid-template-columns: 28px repeat(5, 1fr) 44px;
+    gap: 4px;
+    align-items: center;
+    padding: 4px;
+    border-radius: 10px;
+    background: rgba(8, 22, 17, 0.72);
+    border: 1px solid rgba(0, 230, 118, 0.14);
+    transition: background 260ms ease, border-color 260ms ease, box-shadow 260ms ease, transform 260ms ease;
+}
+.lb-fl-row > span {
+    font: 900 0.72rem 'Montserrat', sans-serif;
+    color: #7dffb3;
+    text-align: center;
+}
+.lb-fl-row i {
+    font-style: normal;
+    font: 900 0.72rem 'Montserrat', sans-serif;
+    padding: 7px 0;
+    border-radius: 7px;
+    text-align: center;
+    background: #13251f;
+    color: #bddad0;
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1), background 200ms ease, color 200ms ease, box-shadow 200ms ease;
+}
+.lb-fl-row i.marcado {
+    background: linear-gradient(145deg, #ffe680, #e8a725);
+    color: #1c1101;
+    border-color: #fff6c9;
+    transform: scale(1.08);
+    box-shadow: 0 0 12px rgba(255, 213, 79, 0.85);
+}
+.lb-fl-tag {
+    font: 900 0.56rem 'Montserrat', sans-serif;
+    letter-spacing: 0.6px;
+    text-align: center;
+    padding: 4px 2px;
+    border-radius: 6px;
+    color: rgba(183, 214, 203, 0.45);
+    background: rgba(255, 255, 255, 0.04);
+    transition: all 240ms ease;
+}
+.lb-fl-row.ganadora {
+    background: rgba(0, 230, 118, 0.18);
+    border-color: #00e676;
+    box-shadow: 0 0 22px rgba(0, 230, 118, 0.55);
+    transform: scale(1.03);
+}
+.lb-fl-row.ganadora i.marcado {
+    background: linear-gradient(145deg, #69f0ae, #00c853);
+    color: #021d0e;
+    border-color: #c8ffe1;
+    box-shadow: 0 0 14px rgba(0, 230, 118, 0.95);
+}
+.lb-fl-row.ganadora .lb-fl-tag {
+    background: #00e676;
+    color: #021d0e;
+    box-shadow: 0 0 12px rgba(0, 230, 118, 0.9);
+}
+
+/* Textos y CTA de cada lado */
+.lba-title { font-size: 1.75rem; letter-spacing: 1.6px; margin: 2px 0 8px; }
+.lba-title b { color: var(--oro-claro); }
+.c-flash .lba-title b { color: #7dffb3; }
+.lba-desc { font-size: 0.88rem; color: var(--texto-2); line-height: 1.48; margin: 0 auto 14px; max-width: 34ch; }
+.lba-meta { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; margin-bottom: 16px; font-size: 0.78rem; color: var(--texto-2); }
+.lba-meta span { padding: 5px 11px; border-radius: 9px; background: rgba(0, 0, 0, 0.58); border: 1px solid rgba(255, 255, 255, 0.13); }
+.lba-meta b { color: var(--oro-claro); }
+.c-flash .lba-meta b { color: #9effc7; }
+.lba-cta { width: 100%; padding: 14px 20px; font-size: 0.94rem; letter-spacing: 1px; }
+.c-flash .lba-cta { background: linear-gradient(180deg, #27f292, #00b85c); color: #032110; border-color: #9effc7; }
+
+/* Portada Invitado (sin sesión) */
+.lb-guest-box {
+    position: relative;
+    z-index: 3;
+    text-align: center;
+    max-width: 600px;
+    width: 100%;
+    padding: 36px 24px 60px;
+}
+.lb-guest-title { font-size: clamp(2.8rem, 8vw, 4.6rem); letter-spacing: 4px; margin: 6px 0 10px; line-height: 1; }
+.lb-guest-title b { color: var(--oro-claro); text-shadow: 0 0 38px rgba(255, 204, 77, 0.7); }
+.lb-guest-sub { color: var(--texto-2); font-size: 1.05rem; line-height: 1.5; margin: 0 auto 28px; max-width: 44ch; }
+.lb-guest-sub b { color: var(--texto); }
+.lb-guest-actions { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; }
+.lb-btn-xl { padding: 16px 34px; font-size: 1rem; letter-spacing: 1.2px; border-radius: 16px; min-width: 210px; }
+.lb-guest-links { margin-top: 22px; display: flex; gap: 14px; justify-content: center; align-items: center; font-size: 0.88rem; }
+.lb-guest-links a { color: var(--oro-claro); text-decoration: none; font-weight: 800; display: inline-flex; align-items: center; gap: 6px; }
+
+/* Responsive tablets y móviles */
+@media (max-width: 1120px) {
+    .lbb-half.h-75 { padding-right: 48px; padding-top: 340px; }
+    .lbb-half.h-flash { padding-left: 48px; padding-top: 340px; }
+}
+@media (max-width: 900px) {
+    .lbb-split { flex-direction: column; min-height: auto; padding-top: 312px; }
+    .lbb-half {
+        flex: none !important;
+        padding: 34px 18px 66px !important;
+        border-right: 0 !important;
+        border-bottom: 1px solid rgba(255, 224, 130, 0.18);
+        opacity: 1 !important;
+        filter: none !important;
+    }
+    .lbb-center-hub,
+    .lbb-split.act-75 .lbb-center-hub,
+    .lbb-split.act-flash .lbb-center-hub {
+        left: 50%;
+        top: 44px;
+    }
+    .lbb-center-hub .lb-med-wrap { margin-bottom: 42px; }
+    .lb-med-wrap:not(.big) { width: 172px; height: 172px; }
+    .lb-oball { width: 32px; height: 32px; margin: -16px 0 0 -16px; }
+    .lb-oball b { font-size: 0.68rem; }
+    .lb-demo-card, .c-flash .lb-demo-card { width: min(100%, 286px); }
+}

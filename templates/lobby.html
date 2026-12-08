@@ -1,0 +1,362 @@
+{% extends 'base.html' %}
+{% block titulo %}Bingo KyD · Lobby{% endblock %}
+{% from '_iconos.html' import icono, insignia %}
+{% block contenido %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/lobby.css') }}">
+
+{% macro medallon(clase_extra='') %}
+<div class="lb-med-wrap {{ clase_extra }}" id="lb-medallion" role="button" tabindex="0" aria-label="Medallón 3D Bingo KyD, toca para giro turbo" title="Toca para giro turbo">
+    <div class="lb-med-glow" aria-hidden="true"></div>
+    <div class="lb-gyro" aria-hidden="true"></div>
+    <div class="lb-gyro g2" aria-hidden="true"></div>
+    <div class="lb-coin-pivot" id="lb-coin-pivot">
+        <div class="lb-coin" id="lb-coin">
+            <div class="lb-z z1"></div><div class="lb-z z2"></div><div class="lb-z z3"></div>
+            <div class="lb-z z4"></div><div class="lb-z z5"></div><div class="lb-z z6"></div>
+            <div class="lb-z z7"></div><div class="lb-z z8"></div><div class="lb-z z9"></div>
+            <div class="lb-z z10"></div><div class="lb-z z11"></div><div class="lb-z z12"></div>
+            <div class="lb-face front"><img src="{{ url_for('static', filename='img/logo.webp') }}" alt="Bingo KyD" draggable="false"></div>
+            <div class="lb-face back"><img src="{{ url_for('static', filename='img/logo.webp') }}" alt="" draggable="false"></div>
+        </div>
+    </div>
+    <!-- 5 bolitas B-I-N-G-O orbitando por el aro EXTERNO sin cruzarse nunca sobre el logo -->
+    <div class="lb-orbit" id="lb-orbit" aria-hidden="true">
+        <div class="lb-oball"><small>B</small><b>7</b></div>
+        <div class="lb-oball"><small>I</small><b>22</b></div>
+        <div class="lb-oball"><small>N</small><b>38</b></div>
+        <div class="lb-oball"><small>G</small><b>54</b></div>
+        <div class="lb-oball"><small>O</small><b>75</b></div>
+    </div>
+</div>
+{% endmacro %}
+
+<main class="lb-page">
+    {% if usuario %}
+    <!-- ===================== LOBBY PANTALLA DIVIDIDA 50/50 CINEMATOGRÁFICA ===================== -->
+    <section class="lbb-split" id="lbb-split">
+        <!-- LADO IZQUIERDO: BINGO 75 KyD -->
+        <a href="{{ url_for('sala') }}" class="lbb-half h-75" data-side="75" id="lado-75">
+            <div class="lbb-beam" aria-hidden="true"></div>
+            <div class="lbb-bg-word" aria-hidden="true">75</div>
+            <div class="lbb-inner">
+                <span class="lba-badge {{ 'vivo' if b75_estado == 'jugando' }}">
+                    {{ '● EN VIVO AHORA' if b75_estado == 'jugando' else ('POR EMPEZAR' if b75_estado == 'espera' else 'PRÓXIMO CANTO') }}
+                </span>
+
+                <!-- Miniatura: Cartón completo 5x5 + palabra BINGO arriba -->
+                <div class="lb-demo-card" aria-hidden="true">
+                    <div class="lb-b75-grid" id="demo-b75">
+                        <span>B</span><span>I</span><span>N</span><span>G</span><span>O</span>
+                        <i data-seq="0">4</i><i>18</i><i>33</i><i>49</i><i data-seq="5">64</i>
+                        <i>11</i><i data-seq="1">22</i><i>40</i><i data-seq="6">55</i><i>70</i>
+                        <i>7</i><i>26</i><i class="lib" data-seq="2">★</i><i>51</i><i>68</i>
+                        <i>14</i><i data-seq="7">19</i><i>37</i><i data-seq="3">60</i><i>73</i>
+                        <i data-seq="8">2</i><i>29</i><i>44</i><i>47</i><i data-seq="4">61</i>
+                    </div>
+                    <div class="lb-demo-banner" id="demo-b75-win">¡BINGO FIGURA!</div>
+                </div>
+
+                <h2 class="mont lba-title">BINGO <b>75</b> KyD</h2>
+                <p class="lba-desc">Cartones de 4 cartas con figuras, Bingo Rápido, Bingo 12, Acumulado y Cartón Lleno.</p>
+                <div class="lba-meta">
+                    {% if b75_proximo %}<span>{{ b75_proximo }}</span>{% endif %}
+                    {% if b75_meta and b75_meta.activa and b75_meta.objetivo %}<span>Meta: <b>{{ b75_meta.vendidos }}/{{ b75_meta.objetivo }}</b></span>{% endif %}
+                    {% if b75_precio %}<span>Desde <b>{{ '{:,.0f}'.format(b75_precio).replace(',', '.') }} Bs</b></span>{% endif %}
+                </div>
+                <span class="btn btn-oro lba-cta">JUGAR BINGO 75</span>
+            </div>
+        </a>
+
+        <!-- MEDALLÓN 3D GRANDE ARRIBA EN EL EJE CENTRAL -->
+        <div class="lbb-center-hub">
+            {{ medallon('') }}
+            <div class="lbb-user-pill">
+                <span>@{{ usuario['usuario'] }}</span>
+                {% if info %}{{ insignia(info.rango, info.nombre) }}{% endif %}
+                {% if es_admin %}<a href="{{ url_for('admin') }}">· Admin</a>{% endif %}
+            </div>
+        </div>
+
+        <!-- LADO DERECHO: BINGO FLASH KyD -->
+        <a href="{{ url_for('flash_sala') }}" class="lbb-half h-flash c-flash" data-side="flash" id="lado-flash">
+            <div class="lbb-beam" aria-hidden="true"></div>
+            <div class="lbb-bg-word" aria-hidden="true">FLASH</div>
+            <div class="lbb-inner">
+                <span class="lba-badge {{ 'vivo' if fl_vivo }}">
+                    {{ '● EN VIVO AHORA' if fl_vivo else 'RONDAS CONTINUAS' }}
+                </span>
+
+                <!-- Miniatura: 3 líneas L1, L2 y L3 con animación de una línea ganadora -->
+                <div class="lb-demo-card" aria-hidden="true">
+                    <div class="lb-fl-rows" id="demo-flash">
+                        <div class="lb-fl-hdr">
+                            <span></span><span>B</span><span>I</span><span>N</span><span>G</span><span>O</span><span></span>
+                        </div>
+                        <div class="lb-fl-row" data-row="1">
+                            <span>L1</span>
+                            <i data-fseq="8">3</i><i data-fseq="1">19</i><i>34</i><i data-fseq="4">52</i><i>67</i>
+                            <b class="lb-fl-tag">L1</b>
+                        </div>
+                        <div class="lb-fl-row" data-row="2">
+                            <span>L2</span>
+                            <i data-fseq="0">8</i><i data-fseq="5">24</i><i data-fseq="3">41</i><i data-fseq="9">58</i><i data-fseq="7">72</i>
+                            <b class="lb-fl-tag" data-win-label="¡GANÓ!">L2</b>
+                        </div>
+                        <div class="lb-fl-row" data-row="3">
+                            <span>L3</span>
+                            <i data-fseq="6">12</i><i>27</i><i data-fseq="2">36</i><i>49</i><i>63</i>
+                            <b class="lb-fl-tag">L3</b>
+                        </div>
+                    </div>
+                </div>
+
+                <h2 class="mont lba-title">BINGO <b>FLASH</b> KyD</h2>
+                <p class="lba-desc">15 líneas rápidas de 5 números y Letras B-I-N-G-O. Canto automático al completar las 15 líneas.</p>
+                <div class="lba-meta">
+                    {% if fl_rondas %}
+                    {% set r0 = fl_rondas[0] %}
+                    <span>Ronda #{{ r0.num }} · <b>{{ r0.libres }} libres</b></span>
+                    {% endif %}
+                    {% if fl_precio %}<span>Desde <b>{{ '{:,.0f}'.format(fl_precio).replace(',', '.') }} Bs</b></span>{% endif %}
+                </div>
+                <span class="btn btn-oro lba-cta">JUGAR BINGO FLASH</span>
+            </div>
+        </a>
+    </section>
+    {% else %}
+    <!-- ===================== PORTADA INVITADO (SIN SESIÓN) ===================== -->
+    <div class="lbb-beam" style="opacity:0.65; top:-10%" aria-hidden="true"></div>
+    <section class="lb-guest-box">
+        {{ medallon('big') }}
+        <h1 class="mont lb-guest-title">BINGO <b>KyD</b></h1>
+        <p class="lb-guest-sub">Salón en vivo con <b>Bingo 75 KyD</b> y <b>Bingo Flash KyD</b>. Inicia sesión y elige tu sala.</p>
+        <div class="lb-guest-actions">
+            <a class="btn btn-oro lb-btn-xl" href="{{ url_for('login') }}">INICIAR SESIÓN</a>
+            <a class="btn lb-btn-xl" href="{{ url_for('registro') }}">CREAR CUENTA</a>
+        </div>
+        <div class="lb-guest-links">
+            <a href="{{ url_for('sala') }}">Ver Bingo 75 {% if b75_estado == 'jugando' %}<span class="vivo-dot"></span>{% endif %}</a>
+            <span>·</span>
+            <a href="{{ url_for('flash_sala') }}">Ver Bingo Flash {% if fl_vivo %}<span class="vivo-dot"></span>{% endif %}</a>
+        </div>
+    </section>
+    {% endif %}
+</main>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(() => {
+    function lanzarChispas(ox, oy, cant = 26, color = '#fff6cf') {
+        for (let i = 0; i < cant; i++) {
+            const sp = document.createElement('i');
+            sp.className = 'lb-spark';
+            sp.style.left = ox + 'px';
+            sp.style.top = oy + 'px';
+            sp.style.background = color;
+            document.body.appendChild(sp);
+            const ang = (Math.PI * 2 * i) / cant + Math.random() * 0.35;
+            const dist = 70 + Math.random() * 120;
+            const anim = sp.animate([
+                { transform: 'translate(-50%,-50%) scale(1.35)', opacity: 1 },
+                { transform: `translate(${(Math.cos(ang)*dist).toFixed(0)}px, ${(Math.sin(ang)*dist).toFixed(0)}px) scale(0.15)`, opacity: 0 },
+            ], { duration: 640 + Math.random() * 280, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' });
+            anim.onfinish = () => sp.remove();
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // 1. MOTOR 3D DEL MEDALLÓN: velocidades variables + giro turbo al clic/touch
+    //    + 5 bolitas B-I-N-G-O orbitando por el aro EXTERNO sin tapar nunca el logo
+    // -------------------------------------------------------------------------
+    const med = document.getElementById('lb-medallion');
+    const pivot = document.getElementById('lb-coin-pivot');
+    const coin = document.getElementById('lb-coin');
+    const orbit = document.getElementById('lb-orbit');
+
+    if (med && pivot && coin) {
+        const bolas = orbit ? Array.from(orbit.querySelectorAll('.lb-oball')) : [];
+        let rotY = 0;          // ángulo actual del medallón 3D
+        let turboVel = 0;      // impulso extra al tocar/clic
+        let scalePop = 0;      // rebote elástico al tocar
+        let orbAng = 0;        // ángulo del anillo externo de bolitas
+        let tx = 0, ty = 0, cx = 0, cy = 0;
+        let ultimoT = performance.now();
+
+        window.addEventListener('pointermove', e => {
+            if (e.pointerType !== 'mouse') return;
+            tx = ((e.clientX / innerWidth) - 0.5) * 24;
+            ty = (0.5 - (e.clientY / innerHeight)) * 18;
+        }, { passive: true });
+
+        function activarTurbo(ev) {
+            if (ev) { ev.preventDefault(); ev.stopPropagation(); }
+            turboVel = Math.min(turboVel + 28, 65);
+            scalePop = 0.14;
+            const r = med.getBoundingClientRect();
+            lanzarChispas(r.left + r.width / 2, r.top + r.height / 2, 28, '#ffe680');
+        }
+
+        med.addEventListener('click', activarTurbo);
+        med.addEventListener('keydown', e => {
+            if (e.key === 'Enter' || e.key === ' ') activarTurbo(e);
+        });
+        med.addEventListener('pointerenter', () => {
+            // Al pasar el mouse encima acelera suavemente el giro
+            turboVel = Math.max(turboVel, 7.5);
+        });
+
+        function posicionarBolitas(angRad) {
+            if (!bolas.length) return;
+            // Radio externo garantizado > radio del medallón + mitad de la bolita + margen
+            const rMed = med.offsetWidth / 2;
+            const rBola = bolas[0].offsetWidth / 2;
+            const radio = rMed + rBola + 10;
+            const total = bolas.length;
+            for (let i = 0; i < total; i++) {
+                const a = angRad + (i * Math.PI * 2) / total;
+                const x = Math.cos(a) * radio;
+                const y = Math.sin(a) * radio;
+                // Leve pulso de brillo según posición
+                const sc = 0.94 + 0.1 * Math.sin(a * 2);
+                bolas[i].style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) scale(${sc.toFixed(3)})`;
+            }
+        }
+
+        posicionarBolitas(0);
+
+        (function loop(now) {
+            const dt = Math.min((now - ultimoT) / 16.667, 2.5);
+            ultimoT = now;
+            if (!document.hidden) {
+                // Velocidad variable cinematográfica: lento elegante -> acelera -> ráfaga -> lento
+                const ciclo = (Math.sin(now * 0.00075) + 1) * 0.5;          // 0..1
+                const pulso = Math.pow(ciclo, 2.4);                          // picos de aceleración
+                const velBase = 0.45 + pulso * 2.25 + Math.max(0, Math.sin(now * 0.0022)) * 0.65;
+
+                rotY = (rotY + (velBase + turboVel) * dt) % 360000;
+                turboVel *= Math.pow(0.955, dt);
+                if (turboVel < 0.04) turboVel = 0;
+
+                scalePop *= Math.pow(0.88, dt);
+                if (scalePop < 0.002) scalePop = 0;
+
+                const flotar = Math.sin(now * 0.002) * 5;
+                const oscX = Math.sin(now * 0.0013) * 7;
+                coin.style.transform = `translateY(${flotar.toFixed(2)}px) rotateX(${oscX.toFixed(2)}deg) rotateY(${rotY.toFixed(2)}deg) scale(${(1 + scalePop).toFixed(4)})`;
+
+                // Inclinación suave siguiendo el cursor
+                cx += (tx - cx) * 0.09 * dt;
+                cy += (ty - cy) * 0.09 * dt;
+                pivot.style.transform = `rotateX(${cy.toFixed(2)}deg) rotateY(${cx.toFixed(2)}deg)`;
+
+                // Órbita externa de bolitas (también acelera durante el turbo)
+                orbAng += (0.011 + turboVel * 0.0026) * dt;
+                posicionarBolitas(orbAng);
+            }
+            requestAnimationFrame(loop);
+        })(performance.now());
+    }
+
+    // -------------------------------------------------------------------------
+    // 2. PANTALLA DIVIDIDA EXPANSIVA + ANIMACIONES ORDENADAS DE LAS MINIATURAS
+    // -------------------------------------------------------------------------
+    const split = document.getElementById('lbb-split');
+    const lado75 = document.getElementById('lado-75');
+    const ladoFlash = document.getElementById('lado-flash');
+
+    // -- Animación ordenada del cartón 5x5 de Bingo 75 (figura X paso a paso) --
+    const grid75 = document.getElementById('demo-b75');
+    const banner75 = document.getElementById('demo-b75-win');
+    let timer75 = null;
+    if (grid75) {
+        const celdas = Array.from(grid75.querySelectorAll('i[data-seq]'))
+            .sort((a, b) => Number(a.dataset.seq) - Number(b.dataset.seq));
+
+        function limpiar75() {
+            clearTimeout(timer75);
+            timer75 = null;
+            celdas.forEach(c => c.classList.remove('marcado', 'win-pulse'));
+            if (banner75) banner75.classList.remove('on');
+        }
+
+        function correr75(idx = 0) {
+            if (idx === 0) {
+                celdas.forEach(c => c.classList.remove('marcado', 'win-pulse'));
+                if (banner75) banner75.classList.remove('on');
+            }
+            if (idx < celdas.length) {
+                celdas[idx].classList.add('marcado');
+                timer75 = setTimeout(() => correr75(idx + 1), 165);
+            } else {
+                celdas.forEach(c => c.classList.add('win-pulse'));
+                if (banner75) banner75.classList.add('on');
+                timer75 = setTimeout(() => correr75(0), 1450);
+            }
+        }
+
+        if (lado75) {
+            lado75.addEventListener('pointerenter', () => { limpiar75(); correr75(0); });
+            lado75.addEventListener('pointerleave', limpiar75);
+            lado75.addEventListener('touchstart', () => { limpiar75(); correr75(0); }, { passive: true });
+        }
+    }
+
+    // -- Animación ordenada de las 3 líneas L1, L2, L3 de Bingo Flash (gana L2) --
+    const boxFlash = document.getElementById('demo-flash');
+    let timerFl = null;
+    if (boxFlash) {
+        const pasos = Array.from(boxFlash.querySelectorAll('i[data-fseq]'))
+            .sort((a, b) => Number(a.dataset.fseq) - Number(b.dataset.fseq));
+        const filaGanadora = boxFlash.querySelector('.lb-fl-row[data-row="2"]');
+        const tagGanadora = filaGanadora ? filaGanadora.querySelector('.lb-fl-tag') : null;
+
+        function limpiarFlash() {
+            clearTimeout(timerFl);
+            timerFl = null;
+            pasos.forEach(c => c.classList.remove('marcado'));
+            if (filaGanadora) filaGanadora.classList.remove('ganadora');
+            if (tagGanadora) tagGanadora.textContent = 'L2';
+        }
+
+        function correrFlash(idx = 0) {
+            if (idx === 0) {
+                pasos.forEach(c => c.classList.remove('marcado'));
+                if (filaGanadora) filaGanadora.classList.remove('ganadora');
+                if (tagGanadora) tagGanadora.textContent = 'L2';
+            }
+            if (idx < pasos.length) {
+                pasos[idx].classList.add('marcado');
+                timerFl = setTimeout(() => correrFlash(idx + 1), 175);
+            } else {
+                if (filaGanadora) filaGanadora.classList.add('ganadora');
+                if (tagGanadora) tagGanadora.textContent = tagGanadora.dataset.winLabel || '¡GANÓ!';
+                timerFl = setTimeout(() => correrFlash(0), 1550);
+            }
+        }
+
+        if (ladoFlash) {
+            ladoFlash.addEventListener('pointerenter', () => { limpiarFlash(); correrFlash(0); });
+            ladoFlash.addEventListener('pointerleave', limpiarFlash);
+            ladoFlash.addEventListener('touchstart', () => { limpiarFlash(); correrFlash(0); }, { passive: true });
+        }
+    }
+
+    // -- Expansión dinámica 64% / 36% de la pantalla dividida --
+    if (split) {
+        split.querySelectorAll('.lbb-half').forEach(h => {
+            const side = h.dataset.side;
+            h.addEventListener('pointerenter', () => {
+                split.classList.remove('act-75', 'act-flash');
+                split.classList.add('act-' + side);
+            });
+            h.addEventListener('touchstart', () => {
+                split.classList.remove('act-75', 'act-flash');
+                split.classList.add('act-' + side);
+            }, { passive: true });
+        });
+        split.addEventListener('pointerleave', () => split.classList.remove('act-75', 'act-flash'));
+    }
+})();
+</script>
+{% endblock %}
